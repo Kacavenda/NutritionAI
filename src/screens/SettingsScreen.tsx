@@ -1,18 +1,60 @@
 import React, { useState } from 'react';
-import { router } from 'expo-router';
+
 import { View } from 'react-native';
 import { useApp } from '../state/AppProvider';
 import { Button, Card, DemoNote, Icon, Label, PageHeading, Screen, styles, Notice } from '../components/ui';
+import { Panel, Row, Hint, Title } from '../components/JournalUI';
+import { useTraining } from '../training/TrainingProvider';
 import { storageLabel } from '../storage/openRepository';
 import { CloudConnection } from '../components/CloudConnection';
 import { Choice } from '../components/JournalControls';
 export default function SettingsScreen() {
   const { colors, theme, setTheme, runTest, data, busy, mode, setMode } = useApp();
+  const { data: training } = useTraining();
   const [error, setError] = useState('');
   return (
     <Screen>
-      <PageHeading eyebrow="PO TVOJOJ MERI" title="Podešavanja" subtitle="Dnevnik, izgled i privatni nalog." />
-      <Card hero>
+      <PageHeading eyebrow="NUTRITION AI" title="Podešavanja" subtitle="Tvoj dnevnik, izgled i veze" />
+      <Panel hero>
+        <Row first name="Lični profil" detail="Aktivnost, mere i ciljevi" icon="person-outline" to="/profile" />
+        <Row
+          name="Dnevni ciljevi"
+          label="Podesi dnevne ciljeve"
+          detail="Ishrana i tečnosti"
+          icon="flag-outline"
+          to="/goals"
+        />
+        <Row
+          name="Tabela treninga"
+          detail={training.source?.name ?? 'Izaberi plan'}
+          icon="grid-outline"
+          to="/file"
+        />
+      </Panel>
+      <Card style={{ gap: 12 }}>
+        <Title icon="color-palette-outline">Izgled aplikacije</Title>
+        <Choice
+          value={theme}
+          options={[
+            { value: 'system', label: 'Sistem', icon: 'phone-portrait-outline' },
+            { value: 'light', label: 'Svetla', icon: 'sunny-outline' },
+            { value: 'dark', label: 'Tamna', icon: 'moon-outline' },
+          ]}
+          onChange={(next) => void setTheme(next)}
+        />
+        <Hint>Izbor se čuva na ovom uređaju.</Hint>
+      </Card>
+      <Panel>
+        <Row first name="AI nalog i kontekst" icon="pulse" to="/ai-settings" />
+        <Row name="Obaveštenja" icon="notifications-outline" to="/notifications" />
+        <Row
+          name="Vitamini i minerali"
+          detail={training.favorites.length + ' izdvojeno'}
+          icon="leaf-outline"
+          to="/micros"
+        />
+      </Panel>
+      <Card>
         <View style={styles.row}>
           <Icon name="book-outline" />
           <Label style={styles.section}>Tvoj dnevnik</Label>
@@ -33,36 +75,13 @@ export default function SettingsScreen() {
         {error ? <Notice>{error}</Notice> : null}
         {mode === 'personal' ? (
           <>
-            <Button
-              secondary
-              title="Podesi dnevne ciljeve"
-              icon="options-outline"
-              onPress={() => router.push('/goals')}
-            />
             <Label muted style={{ fontSize: 12 }}>
               {storageLabel}. Lokalni unos radi i bez interneta.
             </Label>
           </>
         ) : null}
       </Card>
-      <Card>
-        <View style={styles.row}>
-          <Icon name="color-palette-outline" />
-          <Label style={[styles.title, { flexShrink: 1 }]}>Izgled aplikacije</Label>
-        </View>
-        <Choice
-          value={theme}
-          options={[
-            { value: 'system', label: 'Sistem', icon: 'phone-portrait-outline' },
-            { value: 'light', label: 'Svetla', icon: 'sunny-outline' },
-            { value: 'dark', label: 'Tamna', icon: 'moon-outline' },
-          ]}
-          onChange={(next) => void setTheme(next)}
-        />
-        <Label muted style={{ fontSize: 12 }}>
-          Izbor se čuva na ovom uređaju.
-        </Label>
-      </Card>
+
       {mode === 'demo' ? (
         <Card>
           <View style={styles.row}>

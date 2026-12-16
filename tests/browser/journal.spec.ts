@@ -7,7 +7,7 @@ test('personal diary persists, keeps unknowns, edits/deletes a drink once across
   await page.goto('/nutrition');
   await page.getByRole('button', { name: 'Otvori moj dnevnik', exact: true }).click();
   await expect(page.getByText('Još nema unosa za ovaj dan.')).toBeVisible();
-  await page.getByRole('button', { name: 'Dodaj hranu', exact: true }).click();
+  await page.getByRole('button', { name: 'Ručni unos', exact: true }).click();
   await page.getByRole('button', { name: 'Sačuvaj unos', exact: true }).click();
   await expect(page.getByRole('alert')).toContainText('Naziv');
   await page.getByRole('button', { name: 'Napitak', exact: true }).click();
@@ -31,8 +31,7 @@ test('personal diary persists, keeps unknowns, edits/deletes a drink once across
   await page.getByRole('textbox', { name: 'Količina (ml)', exact: true }).fill('500');
   await page.getByRole('button', { name: 'Sačuvaj izmene', exact: true }).click();
   await expect(page.getByTestId('journal-total').filter({ visible: true })).toHaveText('500 ml');
-  await page.getByRole('button', { name: 'Voda 250 ml', exact: true }).click();
-  await page.getByRole('button', { name: 'Sačuvaj unos', exact: true }).click();
+  await page.getByRole('button', { name: 'Dodaj 250 ml', exact: true }).click();
   await expect(page.getByTestId('journal-total').filter({ visible: true })).toHaveText('750 ml');
   await expect(page.getByText('Obična voda: 250 ml', { exact: true })).toBeVisible();
   await page.screenshot({ path: 'docs/screenshots/hydration-light.png' });
@@ -68,7 +67,7 @@ test('history, meal grouping, cancel edits, goal persistence, and demo isolation
   await page.getByRole('button', { name: 'Sačuvaj ciljeve', exact: true }).click();
   await page.goto('/nutrition');
   await page.getByRole('button', { name: 'Prethodni dan', exact: true }).click();
-  await page.getByRole('button', { name: 'Dodaj hranu', exact: true }).click();
+  await page.getByRole('button', { name: 'Ručni unos', exact: true }).click();
   await expect(page.getByRole('textbox', { name: 'Datum (GGGG-MM-DD)' })).toHaveValue('2026-10-13');
   await page.getByRole('textbox', { name: 'Naziv', exact: true }).fill('Test doručak');
   await page.getByRole('textbox', { name: 'Obrok (opciono)' }).fill('Doručak');
@@ -76,16 +75,18 @@ test('history, meal grouping, cancel edits, goal persistence, and demo isolation
   await page.getByRole('button', { name: 'Na 100 g', exact: true }).click();
   await page.getByRole('textbox', { name: 'Kalorije (kcal)' }).fill('400');
   await page.getByRole('button', { name: 'Sačuvaj unos', exact: true }).click();
-  await expect(page.getByTestId('journal-total').filter({ visible: true })).toHaveText('260,0 kcal');
+  await expect(page.getByTestId('journal-total').filter({ visible: true })).toHaveText('260');
   await expect(page.getByText('Doručak', { exact: true })).toBeVisible();
   await page.screenshot({ path: 'docs/screenshots/journal-dark.png' });
+  await page.getByRole('button', {name:'Doručak',exact:true}).click();
   await page.getByRole('button', { name: 'Izmeni Test doručak', exact: true }).click();
   await page.getByRole('textbox', { name: 'Naziv', exact: true }).fill('Nesačuvana izmena');
   await page.getByRole('button', { name: 'Odustani', exact: true }).click();
   await page.getByRole('button', { name: 'Odbaci izmene', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Izmeni Test doručak', exact: true })).toBeVisible();
+  await page.getByRole('button', {name:'Nazad',exact:true}).click();
   await page.getByRole('button', { name: 'Sledeći dan', exact: true }).click();
-  await expect(page.getByTestId('journal-total').filter({ visible: true })).toHaveText('0,0 kcal');
+  await expect(page.getByTestId('journal-total').filter({ visible: true })).toHaveText('0');
   await page.goto('/');
   await expect(page.getByText('2.600', { exact: true })).toBeVisible();
   await page.reload();
@@ -99,7 +100,7 @@ test('history, meal grouping, cancel edits, goal persistence, and demo isolation
   await page.getByRole('button', { name: 'Moji podaci', exact: true }).click();
   await page.goto('/nutrition');
   await page.getByRole('button', { name: 'Prethodni dan', exact: true }).click();
-  await expect(page.getByTestId('journal-total').filter({ visible: true })).toHaveText('260,0 kcal');
+  await expect(page.getByTestId('journal-total').filter({ visible: true })).toHaveText('260');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
 
@@ -107,7 +108,7 @@ test('offline entry retries after storage failure without a phantom row or dupli
   await page.goto('/nutrition');
   await page.getByRole('button', { name: 'Otvori moj dnevnik', exact: true }).click();
   await page.getByRole('button', { name: 'Otvori tečnosti', exact: true }).click();
-  await page.getByRole('button', { name: 'Voda 500 ml', exact: true }).click();
+  await page.getByRole('button', { name: '500 ml', exact: true }).click();
   await context.setOffline(true);
   await page.evaluate(() => {
     const original = Storage.prototype.setItem;
@@ -117,13 +118,13 @@ test('offline entry retries after storage failure without a phantom row or dupli
     };
     (window as unknown as { restoreStorage: () => void }).restoreStorage = () => { Storage.prototype.setItem = original; };
   });
-  await page.getByRole('button', { name: 'Sačuvaj unos', exact: true }).click();
+  await page.getByRole('button', { name: 'Dodaj 500 ml', exact: true }).click();
   await expect(page.getByRole('alert')).toContainText('čuvanje nije dostupno');
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('nutritionai-web-personal-v1')!).entries.length)).toBe(0);
   await page.evaluate(() => (window as unknown as { restoreStorage: () => void }).restoreStorage());
   // Fire twice on the same Save element. A coordinate dblclick after navigation
   // hits the diary's Add button at that position instead of repeating Save.
-  await page.getByRole('button', { name: 'Sačuvaj unos', exact: true }).evaluate((button: HTMLElement) => { button.click(); button.click(); });
+  await page.getByRole('button', { name: 'Dodaj 500 ml', exact: true }).evaluate((button: HTMLElement) => { button.click(); button.click(); });
   await expect(page.getByTestId('journal-total').filter({ visible: true })).toHaveText('500 ml');
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('nutritionai-web-personal-v1')!).entries.length)).toBe(1);
   await page.getByRole('button', { name: 'Izmeni Voda', exact: true }).click();

@@ -1,3 +1,4 @@
+import { TrainingProvider } from '../src/training/TrainingProvider';
 import { MotionProvider, useReducedMotion } from '../src/theme/motion';
 import { Atmosphere } from '../src/components/Atmosphere';
 
@@ -76,6 +77,8 @@ function RootNavigator() {
             }}
           />
           <Stack.Screen name="ai-settings" options={{ presentation: 'card' }} />
+          <Stack.Screen name="confirm" options={{presentation:'modal'}}/>
+          <Stack.Screen name="conflict" options={{presentation:'modal'}}/>
         </Stack>
       ) : (
         <View
@@ -107,7 +110,7 @@ export default function RootLayout() {
       <MotionProvider>
         <AppProvider>
           <AIProvider>
-            <JournalSync><RootNavigator /></JournalSync>
+            <JournalSync><TrainingProvider><RootNavigator /></TrainingProvider></JournalSync>
           </AIProvider>
         </AppProvider>
       </MotionProvider>

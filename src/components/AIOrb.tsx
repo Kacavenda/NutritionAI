@@ -15,7 +15,7 @@ export function AIOrb() {
   const [phase] = useState(() => new Animated.Value(0));
   const reduced = useReducedMotion();
   const [bubbleId, setBubbleId] = useState<string | null>(null);
-  const insight = [...personal.ai.insights].reverse().find((row) => row.status === 'unread');
+  const insight = personal.mode==='personal'?[...personal.ai.insights].reverse().find((row) => row.status === 'unread'):undefined;
   const hidden = !focused || path === '/ai' || path === '/ai-modal';
 
   useEffect(() => {

@@ -1,7 +1,7 @@
 import type { TextStyle } from 'react-native';
 
-export const space = { xs: 4, sm: 8, md: 12, gutter: 16, page: 20, lg: 24, xl: 32 };
-export const radius = { control: 16, inset: 20, panel: 24, card: 28, dock: 32 };
+export const space = { xs: 4, sm: 8, md: 12, gutter: 15, page: 20, lg: 24, xl: 32 };
+export const radius = { control: 16, inset: 20, panel: 24, card: 26, dock: 32 };
 export const timing = { press: 155, switch: 210, appear: 310, data: 360 };
 export const typography = {
   heading: { fontSize: 30, lineHeight: 37, fontWeight: '600', letterSpacing: -1 },
@@ -14,7 +14,7 @@ export const typography = {
 } satisfies Record<string, TextStyle>;
 
 const shared = {
-  primary: ['#436ACE', '#695ACB'] as const,
+  primary: ['#416BD2', '#695ACB'] as const,
   orb: ['#D1F1FF', '#80AEFF', '#716BDA', '#B29AF4'] as const,
   white: '#FFFFFF',
   actionShadow: '0 5px 13px rgba(74, 86, 196, 0.23)',
@@ -22,15 +22,15 @@ const shared = {
 export const palettes = {
   light: {
     ...shared,
-    background: '#F1F3FA',
+    background: '#F2F4FB',
     surface: '#FCFDFF',
     subtle: '#EBEFF9',
     elevated: '#FFFFFF',
     text: '#19243F',
-    muted: '#586584',
+    muted: '#536483',
     border: '#DAE1F0',
     track: '#E1E7F4',
-    accent: '#4759BC',
+    accent: '#4358BB',
     positive: '#1A766B',
     warning: '#974627',
     blue: '#5287D9',
@@ -41,7 +41,7 @@ export const palettes = {
     rim: '#FFFFFFCC',
     glass: 'rgba(251,253,255,0.78)',
     sheen: ['#FFFFFF', '#F8FAFF'],
-    hero: ['#FFFFFF', '#F4F6FF'],
+    hero: ['#FFFFFF', '#ECF1FF'],
     pool: ['#E3F1FF', '#E6EAFE'],
     ocean: ['#4D80DC', '#72B4E9'],
     ring: ['#639EF4', '#747BE7', '#A58CE7'],
@@ -54,24 +54,24 @@ export const palettes = {
     ...shared,
     background: '#101529',
     surface: '#222947',
-    subtle: '#1A203C',
-    elevated: '#333D64',
+    subtle: '#191F3B',
+    elevated: '#344066',
     text: '#F5F6FC',
     muted: '#B5BEDF',
     border: '#394365',
     track: '#374265',
-    accent: '#B3B8FF',
+    accent: '#B5BCFF',
     positive: '#93D6C7',
     warning: '#FFB6A6',
     blue: '#83B8FF',
     purple: '#B8A3FF',
     orange: '#F5BC8C',
-    sky: '#32487B',
-    haze: '#433974',
+    sky: '#2A3C67',
+    haze: '#292653',
     rim: '#FFFFFF14',
     glass: 'rgba(35,42,73,0.8)',
-    sheen: ['#272F50', '#1D2440'],
-    hero: ['#303B66', '#202646'],
+    sheen: ['#283051', '#1E2542'],
+    hero: ['#303D66', '#21284A'],
     pool: ['#303F69', '#30416D'],
     ocean: ['#72A9FF', '#89D0EF'],
     ring: ['#89CDFF', '#8B9AFF', '#C3A8FF'],

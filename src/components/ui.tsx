@@ -127,17 +127,16 @@ export function Screen({
   );
 }
 export function PageHeading({ eyebrow, title, subtitle }: { eyebrow: string; title: string; subtitle: string }) {
+  const {colors}=useApp();
   return (
-    <View style={{ gap: 4 }}>
-      <Label muted style={styles.eyebrow}>
+    <View style={{ gap: 5 }}>
+      <Label style={[styles.eyebrow,{color:colors.accent}]}>
         {eyebrow}
       </Label>
       <Label accessibilityRole="header" style={styles.heading}>
         {title}
       </Label>
-      <Label muted style={typography.caption}>
-        {subtitle}
-      </Label>
+      {subtitle ? <Label muted style={typography.caption}>{subtitle}</Label> : null}
     </View>
   );
 }

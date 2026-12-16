@@ -8,10 +8,10 @@ import { useMetric, feedback } from '../theme/motion';
 import { typography } from '../theme/tokens';
 import { CalorieRing, Sparkline, Meter } from '../components/Charts';
 import { dailySummary, localDate, morningSummary, number, weekDates } from '../domain/summary';
-import { DEMO_GOALS } from '../domain/demo';
+import { Link, split } from '../components/JournalUI';
 
 export default function HomeScreen() {
-  const { colors, data, mode, goals, personal } = useApp();
+  const { colors, data, mode, goals } = useApp();
   const { width, height } = useWindowDimensions();
   const [cardWidth, setCardWidth] = useState(0);
   const [today, setToday] = useState(localDate());
@@ -43,7 +43,7 @@ export default function HomeScreen() {
   const dateLabel = new Intl.DateTimeFormat('sr-Latn-RS', {
     day: 'numeric',
     month: 'long',
-    year: 'numeric',
+    weekday: 'long',
     timeZone: 'UTC',
   }).format(new Date(`${selected}T12:00:00Z`));
   return (
@@ -68,9 +68,14 @@ export default function HomeScreen() {
             Tvoj dan, u balansu.
           </Label>
           <Label muted style={typography.caption}>
-            {dateLabel}
+            {dateLabel.charAt(0).toUpperCase() + dateLabel.slice(1)}
           </Label>
         </View>
+        <IconButton
+          label="Obaveštenja"
+          icon="notifications-outline"
+          onPress={() => router.push('/notifications')}
+        />
       </View>
       <View
         style={{
@@ -108,7 +113,11 @@ export default function HomeScreen() {
                 {['Pon', 'Uto', 'Sre', 'Čet', 'Pet', 'Sub', 'Ned'][i]}
               </Label>
               <Label
-                style={{ color: date === selected ? colors.white : colors.text, fontSize: 17, fontWeight: '600' }}
+                style={{
+                  color: date === selected ? colors.white : colors.text,
+                  fontSize: 17,
+                  fontWeight: '600',
+                }}
               >
                 {Number(date.slice(-2))}
               </Label>
@@ -125,13 +134,7 @@ export default function HomeScreen() {
           </Pressable>
         ))}
       </View>
-      {mode === 'demo' ? (
-        <DemoNote />
-      ) : (
-        <Label muted style={{ fontSize: 11, lineHeight: 16 }}>
-          MOJI PODACI · lični dnevnik
-        </Label>
-      )}
+      {mode === 'demo' ? <DemoNote /> : null}
       <Card
         hero
         testID="calorie-card"
@@ -139,7 +142,8 @@ export default function HomeScreen() {
         style={{ padding: 15, gap: 12 }}
       >
         <View style={[styles.row, { justifyContent: 'space-between' }]}>
-          <Label style={[styles.title, { flexShrink: 1 }]}>
+          <Icon name="flame-outline" size={20} />
+          <Label style={[styles.title, { flex: 1 }]}>
             {selected === today ? 'Kalorije danas' : 'Dnevne kalorije'}
           </Label>
           {goals.energy && !summary.energy.missing ? (
@@ -236,7 +240,10 @@ export default function HomeScreen() {
             </Pressable>
           </View>
         </View>
-        <View testID="macro-row" style={{ flexDirection: 'row', alignItems: 'stretch', gap: compact ? 10 : 16 }}>
+        <View
+          testID="macro-row"
+          style={{ flexDirection: 'row', alignItems: 'stretch', gap: compact ? 10 : 16 }}
+        >
           {[
             { label: 'Proteini', short: 'P', amount: summary.protein, goal: goals.protein, color: colors.blue },
             {
@@ -314,7 +321,11 @@ export default function HomeScreen() {
               Jutarnja kilaža
             </Label>
           </View>
-          <IconButton icon="chevron-forward" label="Otvori ekran kilaže" onPress={() => router.push('/weight')} />
+          <IconButton
+            icon="chevron-forward"
+            label="Otvori ekran kilaže"
+            onPress={() => router.navigate({ pathname: '/weight', params: { view: 'weight' } })}
+          />
         </View>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
           <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
@@ -324,7 +335,8 @@ export default function HomeScreen() {
               maxFontSizeMultiplier={1.3}
               style={{ ...typography.metric, fontSize: compact ? 28 : 34 }}
             >
-              {weight.latest ? number(weight.latest.weight_kg, 1) : '—'} <Label style={{ fontSize: 15 }}>kg</Label>
+              {weight.latest ? number(weight.latest.weight_kg, 1) : '—'}{' '}
+              <Label style={{ fontSize: 15 }}>kg</Label>
             </Label>
             <Label maxFontSizeMultiplier={1.3} style={{ fontSize: 12, lineHeight: 17, color: colors.positive }}>
               {weight.change === null
@@ -339,31 +351,21 @@ export default function HomeScreen() {
             <Sparkline rows={weight.week} />
           </View>
         </View>
-        <View
-          style={{
-            paddingTop: 9,
-            borderTopWidth: 1,
-            borderTopColor: colors.border,
-            flexDirection: 'row',
-            justifyContent: 'space-between',
-            flexWrap: 'wrap',
-            gap: 4,
-          }}
-        >
-          <Label muted maxFontSizeMultiplier={1.3} style={{ fontSize: 11, lineHeight: 16 }}>
-            {mode === 'demo'
-              ? `Demo cilj: ${number(DEMO_GOALS.weight, 1)} kg`
-              : personal.ai.profile.target_weight_kg
-                ? `Cilj: ${number(personal.ai.profile.target_weight_kg, 1)} kg`
-                : 'Bez ciljne kilaže'}
-          </Label>
-          <Label muted maxFontSizeMultiplier={1.3} style={{ fontSize: 11, lineHeight: 16 }}>
-            {weight.latest
-              ? `Poslednje: ${weight.latest.local_date.slice(8)}.${weight.latest.local_date.slice(5, 7)}.`
-              : 'Bez jutarnjeg merenja'}
-          </Label>
-        </View>
       </Card>
+      <View style={split}>
+        <Link
+          icon="add-circle-outline"
+          onPress={() => router.push({ pathname: '/search', params: { date: selected } })}
+        >
+          Dodaj hranu
+        </Link>
+        <Link
+          icon="barbell-outline"
+          onPress={() => router.navigate({ pathname: '/training', params: { date: selected } })}
+        >
+          {today === selected ? 'Trening danas' : 'Trening za taj dan'}
+        </Link>
+      </View>
     </Screen>
   );
 }

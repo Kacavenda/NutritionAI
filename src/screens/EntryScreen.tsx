@@ -1,6 +1,9 @@
 import React, { useRef, useState } from 'react';
 import { View } from 'react-native';
-import { useLocalSearchParams } from 'expo-router';
+import { Portion } from './diary/Food';
+import { Link, open } from '../components/JournalUI';
+import { foods, findFoods } from '../catalog/foods';
+import { router, useLocalSearchParams } from 'expo-router';
 import { randomUUID } from 'expo-crypto';
 import { BackLink, Button, Card, Notice, Label, PageHeading, Screen, styles } from '../components/ui';
 import { Choice, Field, goBack, ModeNotice } from '../components/JournalControls';
@@ -9,14 +12,40 @@ import { useApp } from '../state/AppProvider';
 import { canonical } from '../sync/records';
 import { number } from '../domain/summary';
 
-export default function EntryScreen() {
-  const params = useLocalSearchParams<{ id?: string; date?: string; kind?: string; water?: string }>();
+export default function EntryScreen({
+  beverage = false,
+  manual = false,
+}: {
+  beverage?: boolean;
+  manual?: boolean;
+}) {
+  const { food, id: routeId } = useLocalSearchParams<{ food?: string; id?: string }>();
+  if (food !== undefined && !beverage && !manual) return <Portion />;
+  return <EditEntry key={routeId} beverage={beverage} manual={manual} />;
+}
+function EditEntry({ beverage, manual }: { beverage: boolean; manual: boolean }) {
+  const params = useLocalSearchParams<{
+    id?: string;
+    date?: string;
+    kind?: string;
+    water?: string;
+    meal?: string;
+    title?: string;
+  }>();
   const { entries, mode, saveEntry, busy } = useApp();
   // Capture the revision when opening; concurrent edits cannot silently overwrite it.
   const [original] = useState(() => entries.find((row) => row.id === params.id && !row.deleted_at));
   const [id] = useState(() => original?.id ?? randomUUID());
   const [draft, setDraft] = useState<EntryDraft>(() => {
-    const initial = draftFor(original, params.date, params.kind === 'beverage' ? 'beverage' : 'food');
+    const initial = draftFor(
+      original,
+      params.date,
+      beverage || params.kind === 'beverage' ? 'beverage' : 'food',
+    );
+    if (!original) {
+      initial.meal = params.meal ?? '';
+      initial.title = params.title ?? '';
+    }
     return !original && params.water
       ? { ...initial, kind: 'beverage', title: 'Voda', source: 'water', unit: 'ml', quantity: params.water }
       : initial;
@@ -24,11 +53,11 @@ export default function EntryScreen() {
   const [error, setError] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [confirmLeave, setConfirmLeave] = useState(false);
-  const dirty = useRef(false);
+  const [dirty, setDirty] = useState(false);
   const saving = useRef(false);
   const pending = useRef<{ entry: JournalEntry; operationId: string; deleted: boolean } | null>(null);
   const change = <K extends keyof EntryDraft>(key: K, value: EntryDraft[K]) => {
-    dirty.current = true;
+    setDirty(true);
     pending.current = null;
     setError('');
     setDraft((old) => ({ ...old, [key]: value }));
@@ -38,12 +67,12 @@ export default function EntryScreen() {
     saving.current = true;
     setError('');
     try {
-      if (original && canonical(original) !== canonical(entries.find(row => row.id === original.id))) {
+      if (original && canonical(original) !== canonical(entries.find((row) => row.id === original.id))) {
         throw new Error('Unos je promenjen na drugom mestu. Ponovo ga otvori pre čuvanja.');
       }
       if (!pending.current || pending.current.deleted !== deleted) {
         const now = new Date();
-        const entry =
+        const entry: JournalEntry =
           deleted && original
             ? {
                 ...original,
@@ -53,10 +82,29 @@ export default function EntryScreen() {
                 dirty: 1,
               }
             : buildEntry(draft, id, now, original);
+        if (
+          !deleted &&
+          original?.ai_metadata &&
+          original.title === entry.title &&
+          original.unit === entry.unit &&
+          original.source === entry.source
+        ) {
+          const ratio = entry.quantity / original.quantity;
+          const scale = (mg: number | null) => (mg === null ? null : Math.round(mg * ratio * 1000) / 1000);
+          const meta = original.ai_metadata;
+          entry.ai_metadata = {
+            ...meta,
+            potassium_mg: scale(meta.potassium_mg),
+            sodium_mg: scale(meta.sodium_mg),
+            magnesium_mg: scale(meta.magnesium_mg),
+          };
+        }
         pending.current = { entry, operationId: randomUUID(), deleted };
       }
       await saveEntry(pending.current.entry, pending.current.operationId, original?.local_revision ?? 0);
-      goBack();
+      if (!original && manual && params.title !== undefined)
+        router.dismissTo({ pathname: '/nutrition', params: { date: draft.date } });
+      else goBack();
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Unos nije sačuvan. Pokušaj ponovo.');
     } finally {
@@ -66,6 +114,11 @@ export default function EntryScreen() {
   if (mode === 'demo')
     return (
       <Screen standalone>
+        <PageHeading
+          eyebrow="DNEVNIK"
+          title={beverage ? 'Dodaj napitak' : 'Ručni unos'}
+          subtitle="Otvori svoj dnevnik za čuvanje."
+        />
         <ModeNotice />
         <Button secondary title="Nazad" onPress={goBack} />
       </Screen>
@@ -93,7 +146,9 @@ export default function EntryScreen() {
           {error ? <Notice>{error}</Notice> : null}
           <Button
             compact
-            title={busy ? 'Čuvanje…' : original ? 'Sačuvaj izmene' : 'Sačuvaj unos'}
+            title={
+              busy ? 'Čuvanje…' : original ? 'Sačuvaj izmene' : beverage ? 'Sačuvaj napitak' : 'Sačuvaj unos'
+            }
             icon="checkmark-outline"
             disabled={busy || confirmDelete || confirmLeave}
             onPress={() => void save()}
@@ -101,16 +156,20 @@ export default function EntryScreen() {
         </View>
       }
     >
-      <BackLink
-        title="Odustani"
-        disabled={busy}
-        onPress={() => (dirty.current ? setConfirmLeave(true) : goBack())}
-      />
+      <BackLink title="Odustani" disabled={busy} onPress={() => (dirty ? setConfirmLeave(true) : goBack())} />
       <PageHeading
         eyebrow="RUČNI UNOS"
-        title={original ? 'Izmeni unos' : 'Novi unos'}
+        title={original ? 'Izmeni unos' : beverage ? 'Dodaj napitak' : manual ? 'Ručni unos' : 'Novi unos'}
         subtitle="Upiši količinu i vrednosti koje znaš."
       />
+      {original && !dirty && !confirmDelete ? (
+        <Link
+          icon="scale-outline"
+          onPress={() => router.replace({ pathname: '/confirm', params: { id: original.id } })}
+        >
+          Izmeni količinu
+        </Link>
+      ) : null}
       {confirmLeave ? (
         <Card>
           <Label>Odbaci nesačuvane izmene?</Label>
@@ -119,7 +178,7 @@ export default function EntryScreen() {
         </Card>
       ) : null}
       <Card hero>
-        {!original ? (
+        {!original && !beverage ? (
           <Choice
             value={draft.kind}
             options={[
@@ -127,7 +186,7 @@ export default function EntryScreen() {
               { value: 'beverage', label: 'Napitak' },
             ]}
             onChange={(kind) => {
-              dirty.current = true;
+              setDirty(true);
               pending.current = null;
               setDraft((old) => ({
                 ...old,
@@ -145,6 +204,19 @@ export default function EntryScreen() {
           maxLength={120}
           placeholder={draft.kind === 'food' ? 'Npr. ovsene pahuljice' : 'Npr. mleko'}
         />
+        {draft.kind === 'food' && !original && draft.title.trim().length >= 2
+          ? findFoods(draft.title)
+              .slice(0, 3)
+              .map((i) => (
+                <Link
+                  key={i}
+                  icon="nutrition-outline"
+                  onPress={() => open('/details', { date: draft.date, meal: draft.meal, food: String(i) })}
+                >
+                  {foods[i][0] + ' · ' + foods[i][5] + ' kcal / ' + foods[i][1]}
+                </Link>
+              ))
+          : null}
         <Field
           label="Datum (GGGG-MM-DD)"
           placeholder="GGGG-MM-DD"
@@ -212,7 +284,8 @@ export default function EntryScreen() {
       {water ? (
         <Card>
           <Label>
-            Obična voda: 0 kcal i 0 g makroa. Za mleko, zaslađenu vodu ili drugi napitak izaberi „Drugi napitak“.
+            Obična voda: 0 kcal i 0 g makroa. Za mleko, zaslađenu vodu ili drugi napitak izaberi „Drugi
+            napitak“.
           </Label>
         </Card>
       ) : (

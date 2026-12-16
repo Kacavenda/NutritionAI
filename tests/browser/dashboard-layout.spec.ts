@@ -50,15 +50,25 @@ for (const theme of ['light', 'dark'] as const) {
       expect(actionBefore.height).toBeGreaterThanOrEqual(44);
       const tabsBefore = await bounds(page.getByRole('tablist'));
       expect(actionBefore.y + actionBefore.height).toBeLessThanOrEqual(tabsBefore.y);
-      const scroll = page.getByTestId('screen-scroll');
+      const scroll = page.getByTestId('screen-scroll').filter({has:page.getByTestId('calorie-ring')});
       await scroll.evaluate((element) => { element.scrollTop = element.scrollHeight; });
       const weight = await bounds(page.getByTestId('weight-card'));
       const actionAfter = await bounds(action);
       expect(weight.y + weight.height).toBeLessThanOrEqual(actionAfter.y);
       expect(actionAfter.y).toBe(actionBefore.y);
       expect((await bounds(page.getByRole('tablist'))).y).toBe(tabsBefore.y);
-      for (const name of ['index', 'nutrition', 'ai', 'weight', 'settings']) {
+      for (const name of ['index', 'nutrition', 'training', 'ai', 'weight', 'settings']) {
+        const tab = page.getByTestId(`tab-${name}`);
+        await expect(tab).toBeInViewport({ ratio: 1 });
+        await expect(tab).toHaveAttribute('aria-selected', String(name === 'index'));
+        const box = await bounds(tab);
+        expect(box.width).toBeGreaterThanOrEqual(44);
+        expect(box.height).toBeGreaterThanOrEqual(44);
         const label = page.getByTestId(`tab-label-${name}`);
+        if (name !== 'index') {
+          await expect(label).not.toBeInViewport();
+          continue;
+        }
         await expect(label).toBeInViewport({ ratio: 1 });
         const rect = await bounds(label);
         expect(rect.y + rect.height).toBeLessThanOrEqual(tabsBefore.y + tabsBefore.height);
@@ -70,5 +80,37 @@ for (const theme of ['light', 'dark'] as const) {
       }
     }
     expect(messages).toEqual([]);
+  });
+}
+
+for (const theme of ['dark', 'light'] as const) {
+  test(`${theme}: only the active destination expands in the six-tab dock`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: theme, reducedMotion: 'no-preference' });
+    await page.setViewportSize({ width: theme === 'light' ? 320 : 440, height: 844 });
+    await page.goto('/');
+    const dock = page.getByRole('tablist');
+    const tabs = dock.getByRole('tab');
+    await expect(tabs).toHaveCount(6);
+    await expect(dock.getByRole('tab', { selected: true })).toHaveAccessibleName('Početna');
+    const order = ['index', 'nutrition', 'training', 'ai', 'weight', 'settings'];
+    const baseline = await bounds(dock);
+    for (const name of ['training', 'weight', 'settings', 'ai', 'nutrition', 'index']) {
+      const active = tabs.nth(order.indexOf(name));
+      await expect(active).toHaveAttribute('data-testid', 'tab-' + name);
+      await active.click();
+      await expect(active).toHaveAttribute('aria-selected', 'true');
+      await expect(dock.getByRole('tab', { selected: true })).toHaveCount(1);
+      if (name === 'training') await expect(page.getByRole('heading', {name:'Treninzi'})).toBeVisible();
+      const label = dock.getByTestId('tab-label-' + name);
+      await expect(label).toBeInViewport({ ratio: 1 });
+      await expect.poll(() => label.evaluate(el => el.clientWidth > 0 && el.scrollWidth <= el.clientWidth)).toBe(true);
+      for (const other of order.filter(key => key !== name)) {
+        await expect(dock.getByTestId('tab-label-' + other)).not.toBeInViewport();
+      }
+      const boxes = await Promise.all(order.map(key => bounds(dock.getByTestId('tab-' + key))));
+      expect(boxes.every(box => box.width >= 43.9 && box.height >= 44)).toBe(true);
+      expect(boxes[order.indexOf(name)].width).toBe(Math.max(...boxes.map(box => box.width)));
+      expect((await bounds(dock)).y).toBe(baseline.y);
+    }
   });
 }

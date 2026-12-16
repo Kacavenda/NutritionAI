@@ -36,6 +36,7 @@ export interface AIState {
   insights: Insight[];
 }
 export type AICommand =
+  | { type:'measurement'; id:string; date:string; kg:number; period:'morning'|'night'; now:string }
   | { type: 'start_turn'; id: string; text: string; now: string }
   | { type: 'fail_turn'; id: string; error: string }
   | { type: 'receive'; id: string; response: AIResponse; now: string; ids: string[] }

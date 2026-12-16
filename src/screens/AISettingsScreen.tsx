@@ -1,15 +1,21 @@
 import React, { useState } from 'react';
 import { View } from 'react-native';
 import { useApp } from '../state/AppProvider';
+import { aiEndpoint, getSupabaseClient, publicProjectKey } from '../config/supabase';
 import { useAI } from '../ai/AIProvider';
 import { BackLink, Button, Card, Notice, Label, PageHeading, Screen, styles } from '../components/ui';
-import { Choice, Field, goBack } from '../components/JournalControls';
-import { decimal } from '../domain/journal';
+import { Choice, Field, goBack, ModeNotice } from '../components/JournalControls';
 import type { UserAIContext } from '../ai/models';
+import {Link,Title} from '../components/JournalUI';
 import { canonical } from '../sync/records';
 import { profileSchema } from '../ai/profileSchema';
 
 export default function AISettingsScreen() {
+  const {mode}=useApp();
+  if(mode==='demo')return <Screen standalone><BackLink title="Nazad" onPress={goBack}/><PageHeading eyebrow="PRIVATNI ASISTENT" title="AI podešavanja" subtitle="Otvori lični dnevnik za pristup nalogu i kontekstu."/><ModeNotice/></Screen>;
+  return <PersonalAISettings/>;
+}
+function PersonalAISettings() {
   const { personal, applyAI, busy } = useApp();
   const ai = useAI();
   const [openedProfile, setOpenedProfile] = useState(() => canonical(personal.ai.profile));
@@ -17,28 +23,38 @@ export default function AISettingsScreen() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [working, setWorking] = useState(false);
+  const [probe, setProbe] = useState('');
+  const [checking, setChecking] = useState(false);
+  const checkConnection = async () => {
+    const endpoint = aiEndpoint();
+    const client = getSupabaseClient();
+    if (!endpoint || !client || checking) return;
+    setChecking(true);
+    setProbe('');
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 30_000);
+    try {
+      const { data } = await client.auth.getSession();
+      if (!data.session) { setProbe('Prijavi se ponovo pa proveri vezu.'); return; }
+      const result = await fetch(endpoint, {
+        headers: { apikey: publicProjectKey(), Authorization: `Bearer ${data.session.access_token}` },
+        signal: controller.signal,
+      });
+      const body = await result.json();
+      setProbe(result.ok && body?.ready === true ? 'Baza je dostupna i model je vidljiv. Stanje API kredita se proverava zasebno.'
+        : typeof body?.error === 'string' ? body.error : 'AI servis nije dostupan. Proveri prijavu i vezu.');
+    } catch { setProbe('Provera veze nije uspela. Pokušaj ponovo.'); }
+    finally { clearTimeout(timer); setChecking(false); }
+  };
   const [message, setMessage] = useState('');
-  const [numbers, setNumbers] = useState(() => ({
-    age: String(profile.age ?? ''),
-    height_cm: String(profile.height_cm ?? ''),
-    training_days: String(profile.training_days ?? ''),
-    steps_min: String(profile.steps_min ?? ''),
-    steps_max: String(profile.steps_max ?? ''),
-    target_weight_kg: String(profile.target_weight_kg ?? ''),
-    reference_start_weight_kg: String(profile.reference_start_weight_kg ?? ''),
-  }));
   const save = async () => {
     try {
       if (openedProfile !== canonical(personal.ai.profile)) {
         setMessage('Profil je osvežen iz baze. Ponovo otvori podešavanja pre izmene.');
         return;
       }
-      const parsedNumbers = Object.fromEntries(
-        Object.entries(numbers).map(([key, value]) => [key, decimal(value, key)]),
-      );
       const next = profileSchema.parse({
         ...profile,
-        ...parsedNumbers,
         target_date: profile.target_date?.trim() || null,
       });
       await applyAI({ type: 'profile', profile: next });
@@ -74,7 +90,8 @@ export default function AISettingsScreen() {
         subtitle="Veza i podaci koje koristi za tvoje preporuke."
       />
       <Card hero>
-        <Label style={styles.section}>Supabase nalog</Label>
+        <Title icon="cloud-outline">Supabase nalog</Title>
+            <Link icon="person-outline" to="/profile">Profil i aktivnost</Link>
         {ai.connection !== 'ready' ? (
           <Label muted>
             Supabase još nije podešen. Dnevnik možeš da koristiš lokalno.
@@ -82,16 +99,21 @@ export default function AISettingsScreen() {
         ) : ai.session ? (
           <>
             <Label>Prijavljen: {ai.session.user.email}</Label>
+            {aiEndpoint() && personal.mode === 'personal' ? <>
+              <Button compact secondary title={checking ? 'Proveravam vezu…' : 'Proveri AI vezu'}
+                disabled={checking || working} onPress={() => void checkConnection()} />
+              <Label muted>{probe || 'Provera ne šalje poruku ni sadržaj dnevnika OpenAI-ju.'}</Label>
+            </> : null}
             <Button
               compact
               secondary
               title="Odjavi se"
-              disabled={working}
+              disabled={working || checking}
               onPress={() => {
                 setWorking(true);
                 void ai
                   .signOut()
-                  .then(() => setMessage(''))
+                  .then(() => { setMessage(''); setProbe(''); })
                   .catch((error: Error) => setMessage(error.message))
                   .finally(() => setWorking(false));
               }}
@@ -139,45 +161,11 @@ export default function AISettingsScreen() {
         )}
       </Card>
       <Card>
-        <Label style={styles.section}>Tvoj kontekst</Label>
+        <Title icon="book-outline">Kontekst</Title>
         <Label muted>
-          Proveri početne podatke pre prve preporuke. Asistent koristi ovaj profil i tvoj dnevnik.
+          Dnevni zbir vode i tečnosti možeš da dobiješ direktno iz baze. Za razgovor sa modelom Supabase funkcija prosleđuje OpenAI-ju profil, ciljeve, poslednje poruke i odabrane unose iz dnevnika, uključujući težinu i simptome ako su upisani.
         </Label>
-        <Field
-          label="Sport i prioritet"
-          value={profile.sport}
-          onChangeText={(sport) => setProfile({ ...profile, sport })}
-          multiline
-          maxLength={500}
-        />
-        {(
-          [
-            { key: 'age', label: 'Godine' },
-            { key: 'height_cm', label: 'Visina (cm)' },
-            { key: 'training_days', label: 'Treninga nedeljno' },
-            { key: 'steps_min', label: 'Koraci, donja granica' },
-            { key: 'steps_max', label: 'Koraci, gornja granica' },
-            { key: 'target_weight_kg', label: 'Ciljna kilaža (kg)' },
-            { key: 'reference_start_weight_kg', label: 'Početna referenca (kg)' },
-          ] as const
-        ).map(({ key, label }) => (
-          <Field
-            key={key}
-            label={label}
-            value={numbers[key]}
-            keyboardType="decimal-pad"
-            onChangeText={(value) => setNumbers({ ...numbers, [key]: value })}
-          />
-        ))}
-        <Field
-          label="Datum cilja (GGGG-MM-DD)"
-          value={profile.target_date ?? ''}
-          onChangeText={(target_date) => setProfile({ ...profile, target_date })}
-          maxLength={10}
-        />
-        <Label muted style={{ fontSize: 12 }}>
-          Početna referenca nije jutarnje merenje. Zvanični trend koristi samo eksplicitno jutarnje unose.
-        </Label>
+
         <Field
           label="Preference za preporuke"
           value={profile.preferences}
@@ -296,6 +284,7 @@ export default function AISettingsScreen() {
           Količine minerala su nepoznate dok deklaracija i porcija nisu potvrđene. Rutina se ne upisuje automatski.
         </Label>
       </Card>
+      <Card><Title icon="shield-checkmark-outline">Memorija</Title><Label muted>Izmene, brisanja i čuvanje obrazaca traže tvoju potvrdu. Pojedinačan unos možeš da poništiš.</Label></Card>
       {personal.ai.memories.length ? (
         <Card>
           <Label style={styles.section}>Potvrđene beleške o obrascima</Label>

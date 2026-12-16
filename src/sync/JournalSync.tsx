@@ -1,6 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
-import { CryptoDigestAlgorithm, digestStringAsync } from 'expo-crypto';
+import { operationId } from './operationId';
 import { useApp } from '../state/AppProvider';
 import { useAI } from '../ai/AIProvider';
 import { getSupabaseClient } from '../config/supabase';
@@ -13,10 +13,6 @@ type Progress = {
 };
 const Context = createContext<Progress & { retry: (choice?: Decision) => void }>({ state:'inactive',retry:()=>{} });
 export const useJournalSync = () => useContext(Context);
-async function operationId(content: string) {
-  const hash = await digestStringAsync(CryptoDigestAlgorithm.SHA256, content);
-  return [hash.slice(0,8),hash.slice(8,12),'5'+hash.slice(13,16),'a'+hash.slice(17,20),hash.slice(20,32)].join('-');
-}
 
 export function JournalSync({ children }: React.PropsWithChildren) {
   const { journal, personal, mode, acceptSync } = useApp();

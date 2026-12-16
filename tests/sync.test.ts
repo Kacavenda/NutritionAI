@@ -155,5 +155,28 @@ await db.exec(readFileSync('supabase/tests/sync.sql','utf8'));
     assert.equal(Number(await query('select known_energy_kcal v from public.daily_nutrition_totals')),53*120);
     await sync(a.repo,api); await sync(b.repo,api);
     assert.equal(Number(await query('select count(*) v from public.consumption_entries')),54);
+
+    // A single assistant action must survive a lost acknowledgement without double counting.
+    const text = 'Popio sam 300 ml vode.';
+    await add({ type:'add_beverage', payload: {
+      title:'Voda', date:day, quantity:300, unit:'ml', meal:null, plain_water:true,
+      nutrients:{energy_kcal:0,protein_g:0,carbs_g:0,fat_g:0,potassium_mg:null,sodium_mg:null,magnesium_mg:null},
+      source_type:'ai_estimate',source_id:null,source_url:null,confidence:1,
+      quantity_source:'explicit',evidence:text,preparation:'not_applicable',
+    } }, text);
+    await assert.rejects(sync(a.repo,{...api,push:async changes=>{await api.push(changes); throw new Error('lost response');}}),/lost response/);
+    await sync(a.repo,api); await sync(b.repo,api);
+    const onB = await b.repo.read();
+    const turn = onB.ai.turns.find(t => t.userText === text)!;
+    assert.equal(turn.receipts[0].status,'applied');
+    assert.equal(dailySummary(onB.entries,day).fluidMl,53*250+300);
+    assert.equal(Number(await query('select plain_water_ml v from public.daily_hydration_totals')),300);
+    assert.equal(Number(await query('select known_energy_kcal v from public.daily_nutrition_totals')),53*120);
+    await b.repo.applyAI({type:'resolve',decision:'undo',turnId:turn.id,actionId:turn.receipts[0].id,now:new Date().toISOString()});
+    await sync(b.repo,api); await sync(a.repo,api);
+    const onA = await a.repo.read();
+    assert.equal(onA.ai.turns.find(t => t.id === turn.id)!.receipts[0].status,'undone');
+    assert.equal(dailySummary(onA.entries,day).fluidMl,53*250);
+    assert.equal(Number(await query('select plain_water_ml v from public.daily_hydration_totals')),0);
   } finally { a.db.close(); b.db.close(); await db.close(); }
 });

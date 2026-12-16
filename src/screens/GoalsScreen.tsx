@@ -3,6 +3,7 @@ import { View } from 'react-native';
 import { useApp } from '../state/AppProvider';
 import { BackLink, Button, Card, Notice, Label, PageHeading, Screen } from '../components/ui';
 import { Field, goBack, ModeNotice } from '../components/JournalControls';
+import { Title, dense } from '../components/JournalUI';
 import { canonical } from '../sync/records';
 import { decimal, type Goals } from '../domain/journal';
 const fields: { key: keyof Goals; label: string }[] = [
@@ -56,23 +57,28 @@ export default function GoalsScreen() {
     >
       <BackLink title="Odustani" disabled={busy} onPress={goBack} />
       <PageHeading
-        eyebrow="PO TVOJOJ MERI"
+        eyebrow="TVOJ PLAN"
         title="Dnevni ciljevi"
         subtitle="Ostavi prazno polje za svaki cilj koji ne pratiš."
       />
-      <Card hero>
-        {fields.map(({ key, label }) => (
-          <Field
-            key={key}
-            label={label}
-            value={draft[key]}
-            keyboardType="decimal-pad"
-            maxLength={12}
-            placeholder="Bez cilja"
-            onChangeText={(value) => setDraft((old) => ({ ...old, [key]: value }))}
-          />
-        ))}
-      </Card>
+      {(['Energija', 'Makronutrijenti', 'Hidratacija'] as const).map((title, i) => (
+        <Card hero={i === 0} style={dense} key={title}>
+          <Title icon={i === 0 ? 'flame-outline' : i === 1 ? 'pie-chart-outline' : 'water-outline'}>
+            {title}
+          </Title>
+          {fields.slice([0, 1, 4][i], [1, 4, 5][i]).map(({ key, label }) => (
+            <Field
+              key={key}
+              label={label}
+              value={draft[key]}
+              keyboardType="decimal-pad"
+              maxLength={12}
+              placeholder="Bez cilja"
+              onChangeText={(value) => setDraft((old) => ({ ...old, [key]: value }))}
+            />
+          ))}
+        </Card>
+      ))}
       <Label muted>
         Ovo su tvoji izabrani ciljevi, bez automatske procene. Trenutni ciljevi prikazuju se i kada pregledaš
         ranije dane.

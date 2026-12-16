@@ -1,3 +1,5 @@
+import { Link,open,split } from '../components/JournalUI';
+import { asksForHydration } from '../../supabase/functions/_shared/hydrationQuestion';
 import { aiEndpoint } from '../config/supabase';
 import React, { useEffect, useRef, useState } from 'react';
 import {
@@ -6,6 +8,7 @@ import {
   Linking,
   Platform,
   ScrollView,
+  type ScrollViewInstance,
   TextInput,
   View,
 } from 'react-native';
@@ -154,6 +157,7 @@ function ActionCard({ receipt, turnId }: { receipt: ActionReceipt; turnId: strin
         </Label>
       ) : null}
       {error ? <Notice>{error}</Notice> : null}
+      {receipt.status==='applied'&&saved&&!saved.deleted_at&&personal.entries.some(e=>e.id===saved.id&&!e.deleted_at&&e.local_revision===saved.local_revision)?<Link icon="create-outline" onPress={()=>open('/confirm',{id:saved.id})}>Izmeni količinu</Link>:null}
       {receipt.status === 'pending' ? (
         <View style={{ gap: 8 }}>
           <Button
@@ -189,8 +193,9 @@ export default function AIChatScreen({ modal = false }: { modal?: boolean }) {
   const [focused, setFocused] = useState(false);
   const [draft, setDraft] = useState('');
   const [limit, setLimit] = useState(40);
-  const scroll = useRef<ScrollView>(null);
-  const insight = personal.ai.insights.find((row) => row.id === insightId);
+  const scroll = useRef<ScrollViewInstance>(null);
+  const turns = mode==='personal'?personal.ai.turns:[];
+  const insight = mode==='personal'?personal.ai.insights.find((row) => row.id === insightId):undefined;
   useEffect(() => {
     if (insight?.status === 'unread')
       void applyAI({ type: 'insight', id: insight.id, status: 'read' }).catch(() => {});
@@ -199,8 +204,8 @@ export default function AIChatScreen({ modal = false }: { modal?: boolean }) {
     const text = draft.trim();
     if (!text || ai.processing) return;
     setDraft('');
-    const ok = await ai.send(text);
-    if (!ok) setDraft(text);
+    const result = await ai.send(text);
+    if (result === false) setDraft(text);
   };
   const basis = {
     personal_history: 'Na osnovu tvoje istorije',
@@ -283,22 +288,23 @@ export default function AIChatScreen({ modal = false }: { modal?: boolean }) {
               <Label>{insight.text}</Label>
             </Card>
           ) : null}
-          {!personal.ai.turns.length ? (
+          <View style={split}><Link icon="water-outline" to="/hydration">Tečnosti</Link><Link icon="trending-up-outline" to="/analysis">Analiza treninga</Link></View>
+          {!turns.length ? (
             <View style={{ gap: 12, paddingVertical: 12 }}>
               <Label style={{ ...typography.section }}>Napiši šta si uneo.</Label>
               <Label muted>
-                „Popio sam 500 ml vode.“{'\n'}„Jutros sam imao 92,4 kg.“{'\n'}„Šta bi mi sada odgovaralo da jedem?“
+                „Popio sam 500 ml vode.“{'\n'}„Jutros sam imao 92,4 kg.“{'\n'}„Koliko sam tečnosti danas uneo i koliko je od toga voda?“
               </Label>
               <Label muted style={{ fontSize: 12 }}>
                 Pojedinačne dodatke upisujem uz Poništi. Brisanja, izmene, ciljeve i dugoročnu memoriju prvo
-                potvrđuješ. AI zahteva internet.
+                potvrđuješ. Današnji zbir vode i tečnosti čitam direktno iz dnevnika. Za ostale poruke šaljem deo dnevnika, profil i skorašnji razgovor OpenAI-ju preko Supabasea.
               </Label>
             </View>
           ) : null}
-          {personal.ai.turns.length > limit ? (
+          {turns.length > limit ? (
             <Button compact secondary title="Učitaj ranije poruke" onPress={() => setLimit((old) => old + 40)} />
           ) : null}
-          {personal.ai.turns.slice(-limit).map((turn) => (
+          {turns.slice(-limit).map((turn) => (
             <View key={turn.id} style={{ gap: 12 }}>
               <LinearGradient
                 colors={colors.primary}
@@ -333,6 +339,8 @@ export default function AIChatScreen({ modal = false }: { modal?: boolean }) {
                       {turn.response.reply.message}
                     </Label>
                   </View>
+                  {asksForHydration(turn.userText)?<Link icon="water-outline" to="/hydration">Otvori tečnosti</Link>:null}
+                  {/trening|čuč|cucanj|benč|dizanje/i.test(turn.userText)?<Link icon="trending-up-outline" to="/analysis">Otvori analizu</Link>:null}
                   {turn.response.reply.clarification ? (
                     <Label style={{ fontWeight: '600' }}>{turn.response.reply.clarification.question}</Label>
                   ) : null}
@@ -390,7 +398,8 @@ export default function AIChatScreen({ modal = false }: { modal?: boolean }) {
               <Label muted>Čitam kontekst i pripremam odgovor…</Label>
             </View>
           ) : null}
-          {ai.error ? <Notice>{ai.error}</Notice> : null}
+          {mode==='personal' && ai.error && !turns.slice(-limit).some(turn => turn.status === 'failed' && turn.error === ai.error)
+            ? <Notice>{ai.error}</Notice> : null}
         </ScrollView>
         <View
           style={{ paddingHorizontal: 16, paddingVertical: 12, width: '100%', maxWidth: 540, alignSelf: 'center' }}
@@ -413,9 +422,9 @@ export default function AIChatScreen({ modal = false }: { modal?: boolean }) {
               numberOfLines={Platform.OS === 'web' && draft.length < 28 && !draft.includes('\n') ? 1 : undefined}
               onFocus={() => setFocused(true)}
               onBlur={() => setFocused(false)}
-              value={draft}
+              value={mode==='personal'?draft:''}
               onChangeText={setDraft}
-              editable={!ai.processing}
+              editable={mode==='personal'&&!ai.processing}
               multiline
               maxLength={2000}
               placeholder="Obrok, napitak ili pitanje…"

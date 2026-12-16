@@ -1,33 +1,66 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { View } from 'react-native';
-import { router } from 'expo-router';
+import { Segments, Link, Title, Badge, split, fmt } from '../components/JournalUI';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useApp } from '../state/AppProvider';
 import { Button, Card, DemoNote, Icon, Label, PageHeading, Screen, styles } from '../components/ui';
 import { Sparkline } from '../components/Charts';
 import { localDate, morningSummary, number } from '../domain/summary';
 export default function WeightScreen() {
   const { data, mode, personal, colors } = useApp();
+  const { view, date } = useLocalSearchParams<{ view?: string; date?: string }>();
+  // Older links opened the training plan inside this tab. Clear that flag before
+  // switching tabs so the next tap on Napredak can always return to weight.
+  useEffect(() => {
+    if (view !== 'training') return;
+    router.setParams({ view: 'weight' });
+    router.replace({ pathname: '/training', params: date ? { date } : {} });
+  }, [date, view]);
   const summary = morningSummary(data.weights, localDate());
   const rows = data.weights
     .filter((row) => !row.deleted_at)
     .sort((a, b) => b.local_date.localeCompare(a.local_date) || b.measured_at.localeCompare(a.measured_at));
   return (
-    <Screen footer={<Button compact title="Zabeleži kilažu kroz AI" onPress={() => router.push('/ai-modal')} />}>
-      <PageHeading eyebrow="KORAK PO KORAK" title="Kilaža" subtitle="Trend uključuje samo jutarnja merenja." />
+    <Screen
+      footer={<Button compact title="Dodaj merenje" icon="add" onPress={() => router.push('/measure')} />}
+    >
+      <PageHeading
+        eyebrow="TVOJI REZULTATI"
+        title="Napredak"
+        subtitle="Samo jutarnja merenja utiču na trend."
+      />
+      <Segments
+        options={['Kilaža', 'Treninzi']}
+        index={0}
+        choose={(i) => {
+          if (i) router.navigate('/training');
+        }}
+      />
       {mode === 'demo' ? <DemoNote /> : null}
       <Card hero>
-        <View style={styles.row}>
-          <Icon name="trending-up-outline" />
-          <Label style={styles.section}>Jutarnji trend</Label>
-        </View>
-        <Label style={styles.metric}>{summary.latest ? number(summary.latest.weight_kg, 1) : '—'} kg</Label>
-        <Sparkline rows={summary.week} expanded />
-        <Label style={{ color: colors.accent, fontWeight: '500' }}>
-          {summary.change === null
-            ? 'Potrebno je više jutarnjih merenja.'
-            : `${number(summary.change, 1)} kg za 7 dana`}{' '}
-          · {summary.week.length}/7 dana
+        <Title
+          icon="analytics-outline"
+          end={
+            summary.change !== null ? (
+              <Badge good>
+                {summary.change > 0 ? '+' : ''}
+                {fmt(summary.change)} kg
+              </Badge>
+            ) : null
+          }
+        >
+          Jutarnji trend
+        </Title>
+        <Label testID="morning-latest" style={styles.metric}>
+          {summary.latest ? number(summary.latest.weight_kg, 1) : '—'} kg
         </Label>
+        <Sparkline rows={summary.week} expanded />
+        <View style={split}>
+          <Label muted>Prosek za 7 dana</Label>
+          <Label style={styles.title}>
+            {summary.average !== null ? fmt(summary.average) + ' kg' : 'Bez merenja'}
+          </Label>
+        </View>
       </Card>
       {mode === 'personal' ? (
         <Label muted>
@@ -37,7 +70,16 @@ export default function WeightScreen() {
         </Label>
       ) : null}
       <Card style={{ gap: 6 }}>
-        <Label style={styles.section}>Merenja</Label>
+        <Title
+          icon="scale-outline"
+          end={
+            <Link icon="add" to="/measure">
+              Dodaj
+            </Link>
+          }
+        >
+          Merenja
+        </Title>
         {rows.length ? (
           rows.slice(0, 100).map((row) => (
             <View
@@ -80,7 +122,7 @@ export default function WeightScreen() {
             </View>
           ))
         ) : (
-          <Label muted>Nema sačuvanih merenja. Napiši, na primer: „Jutros sam imao 92,4 kg.“</Label>
+          <Label muted>Dodaj prvo merenje i izaberi doba dana.</Label>
         )}
       </Card>
       {mode === 'personal' && personal.symptoms.some((row) => !row.deleted_at) ? (
@@ -98,6 +140,9 @@ export default function WeightScreen() {
             ))}
         </Card>
       ) : null}
+      <Link icon="chatbubble-outline" to="/ai-modal">
+        Zabeleži kilažu kroz AI
+      </Link>
     </Screen>
   );
 }

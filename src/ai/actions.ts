@@ -2,6 +2,7 @@ import { responseSchema } from '../../supabase/functions/_shared/contracts';
 import { buildEntry, draftFor, validateGoals, validDay, type JournalEntry, type JournalState } from '../domain/journal';
 import type { Action, ActionReceipt, AICommand, ChatTurn, FoodPayload, LocalWeight, Symptom } from './models';
 import { profileSchema } from './profileSchema';
+import { localDate } from '../domain/summary';
 import { z } from 'zod/v4';
 
 export function requiresConfirmation(action: Action, batchSize = 1) { return batchSize > 1 || action.type.startsWith('propose_'); }
@@ -136,6 +137,12 @@ export function runAICommand(current: JournalState, command: AICommand): Journal
   if (command.type === 'bind_owner') {
     if (state.ai.ownerId && state.ai.ownerId !== command.id) throw new Error('Ovaj lokalni dnevnik pripada drugom nalogu.');
     state.ai.ownerId = command.id;
+  } else if (command.type === 'measurement') {
+    const {id,date,kg,period,now}=command;
+    if (state.mode!=='personal'||!validDay(date,new Date(now))||!z.string().uuid().safeParse(id).success||
+        !Number.isFinite(kg)||kg<=0||kg>=500||!['morning','night'].includes(period)) throw new Error('Proveri datum, težinu i doba dana.');
+    if(state.weights.some(w=>w.id===id))return current;
+    state.weights.push({id,weight_kg:kg,period,local_date:date,measured_at:date===localDate(new Date(now))?now:date+'T12:00:00.000Z',original_text:'Ručno merenje',updated_at:now,created_at:now,local_revision:1,server_revision:null,dirty:1,deleted_at:null});
   } else if (command.type === 'profile') {
     profileSchema.parse(command.profile);
     if (command.profile.revision !== state.ai.profile.revision) throw new Error('Kontekst je promenjen. Ponovo otvori podešavanja.');

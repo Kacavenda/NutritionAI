@@ -95,3 +95,22 @@ test('personal SQLite rolls back both entry and queue when outbox write fails', 
     assert.equal(db.prepare('SELECT COUNT(*) AS n FROM sync_outbox').get()?.n, 0);
   } finally { db.close(); }
 });
+
+test('manual morning and evening measurements persist separately and retry idempotently in SQLite',async()=>{
+ const db=new DatabaseSync(':memory:');
+ try{
+  const repo=journalRepository(adapter(db));await repo.initialize();
+  const now='2026-10-13T22:20:00.000Z', date=localDate(new Date(now));
+  const command={type:'measurement',id:randomUUID(),now,date,period:'morning',kg:80.1} as const;
+  await assert.rejects(repo.applyAI(command));
+  await repo.setMode('personal');
+  await repo.applyAI(command);await repo.applyAI(command);
+  await repo.applyAI({...command,id:randomUUID(),period:'night',kg:81});
+  await assert.rejects(repo.applyAI({...command,id:randomUUID(),kg:-1}));
+  const rows=(await repo.read()).weights;
+  assert.equal(rows.length,2);
+  assert.equal(rows.find(w=>w.period==='morning')?.measured_at,now);
+  assert.ok(rows.every(w=>w.local_date===date&&w.dirty===1));
+  assert.equal(rows.find(w=>w.period==='night')?.weight_kg,81);
+ }finally{db.close()}
+});
