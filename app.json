@@ -1,0 +1,21 @@
+{
+  "expo": {
+    "name": "NutritionAI",
+    "slug": "nutrition-ai",
+    "version": "0.1.0",
+    "scheme": "nutritionai",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "supportsTablet": false
+    },
+    "plugins": [
+      "expo-router",
+      "expo-sqlite"
+    ],
+    "web": {
+      "bundler": "metro",
+      "output": "single"
+    }
+  }
+}
