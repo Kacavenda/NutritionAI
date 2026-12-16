@@ -1,0 +1,58 @@
+import { test, expect } from '@playwright/test';
+test('navigation, both themes, demo persistence and fluid/weight rules in phone preview', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await page.clock.install({ time: new Date('2026-10-14T10:00:00Z') });
+  await page.goto('/');
+  await expect(page.getByText('Tvoj dan, u balansu.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Piši AI asistentu', exact: true })).toBeInViewport();
+  await page.screenshot({ path: 'docs/screenshots/home-light.png', fullPage: true });
+  await page.getByRole('button', { name: /Tečnosti:.*Otvori tečnosti/ }).click();
+  await expect(page.getByText('Svaka čaša se računa.')).toBeVisible();
+  await page.getByRole('button', { name: 'Nazad na početnu' }).click();
+  await page.getByRole('button', { name: 'Piši AI asistentu', exact: true }).click();
+  await expect(page.getByText('Tvoj AI asistent', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Zatvori AI razgovor' }).click();
+  await page.getByRole('tab', { name: 'Početna', exact: true }).click();
+  await page.getByRole('button', { name: 'Otvori ekran kilaže' }).click();
+  await expect(page.getByText('Jutarnji trend', { exact: true })).toBeVisible();
+  await page.getByRole('tab', { name: 'Početna', exact: true }).click();
+  await page.getByRole('tab', { name: 'Podešavanja', exact: true }).click();
+  await page.getByRole('button', { name: /Tamna/ }).click();
+  await page.getByRole('button', { name: 'Sačuvaj test podatke', exact: true }).click();
+  await expect(page.getByText('Test je sačuvan', { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(page.getByText('Test je sačuvan', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Tamna/ })).toHaveAttribute('aria-pressed', 'true');
+  await page.goto('/');
+  await expect(page.getByText('2.033', { exact: true })).toBeVisible();
+  await expect(page.getByText('Tvoj dan, u balansu.')).toHaveCSS('color', 'rgb(245, 246, 252)');
+  await expect(page.getByRole('button', { name: /Tečnosti: 2,5 litara/ })).toBeVisible();
+  await expect(page.getByText('↓ 0,8 kg za 7 dana')).toBeVisible();
+  await page.getByRole('tab', { name: 'Podešavanja', exact: true }).click();
+  await page.getByRole('button', { name: 'Ukloni samo test podatke' }).click();
+  await expect(page.getByText('Test je sačuvan', { exact: true })).toHaveCount(0);
+  await page.goto('/');
+  await expect(page.getByText('1.913', { exact: true })).toBeVisible();
+  await page.screenshot({ path: 'docs/screenshots/home-dark.png', fullPage: true });
+  await page.getByRole('tab', { name: 'AI', exact: true }).click();
+  await expect(page.getByText('Tvoj AI asistent')).toBeVisible();
+  await page.goto('/');
+  const dayButtons = page.getByRole('button', { name: /Ponedeljak|Utorak|Sreda|Četvrtak|Petak|Subota|Nedelja/ });
+  await dayButtons.first().click();
+  await expect(dayButtons.first()).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByText('Za ovaj dan nema demo unosa.')).toBeVisible();
+  expect(errors).toEqual([]);
+});
+test('small phone and desktop avoid horizontal overflow and keep add action accessible', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  for (const width of [320, 375, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto('/');
+    await expect(page.getByText('Tvoj dan, u balansu.')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Piši AI asistentu', exact: true })).toBeInViewport();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await expect(page.getByRole('button', {name: /^Nedelja,/})).toBeInViewport({ratio:1});
+    if (width === 320) await page.screenshot({ path: 'docs/screenshots/home-small.png' });
+  }
+});

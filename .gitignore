@@ -5,6 +5,7 @@ dist-ios/
 coverage/
 .env
 .env.*
+!.env.example
 *.log
 *.tsbuildinfo
 ios/
@@ -15,25 +16,37 @@ test-results/
 test-results-ai/
 supabase/server.env
 
-# Local settings, signing files and database contents
+# Local vault, credentials, and journal exports
+.private/
 *.env
 *.db*
 *.sqlite*
+*.dump
+*.backup
+*.bak
 *.p8
-*.pem
 *.p12
+*.pem
 *.key
 *.mobileprovision
 *.jks
 *.keystore
 credentials.json
 .npmrc
+supabase/.temp/
+supabase/.branches/
+supabase/seed.sql
+exports/
+backups/
+docs/screenshots/
+docs/private/
+*.local.*
 .vscode/
 .idea/
 .DS_Store
-# Personal material and coursework submitted separately
+
+# Personal material and coursework are kept outside the repository
 docs/KT*/
 assets/references/
 *.docx
 *.pdf
-*.local.*

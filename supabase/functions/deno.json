@@ -1,0 +1,4 @@
+{
+  "imports": { "zod/v4": "npm:zod@3.25.76/v4" },
+  "compilerOptions": { "strict": true }
+}

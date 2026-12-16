@@ -1,62 +1,309 @@
+import { Atmosphere } from './Atmosphere';
+import { radius, space, timing, typography } from '../theme/tokens';
+import { usePress, useTransition, feedback } from '../theme/motion';
 import React from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View, type StyleProp, type ViewProps, type ViewStyle } from 'react-native';
+import {
+  Animated,
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  StyleSheet,
+  View,
+  type StyleProp,
+  type ViewProps,
+  type ViewStyle,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useApp } from '../state/AppProvider';
+import { AIOrb } from './AIOrb';
 
 import { Icon, Label, type IconName } from './atoms';
 export { Icon, Label, type IconName } from './atoms';
-export function Card({ style, ...props }: ViewProps) {
-  const { colors, dark } = useApp();
-  return <View {...props} style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border, boxShadow: dark ? undefined : '0 4px 22px rgba(40,60,110,0.035)' }, style]} />;
-}
-export function Screen({ children, footer, contentStyle, standalone = false, keyboard = false }: React.PropsWithChildren<{ footer?: React.ReactNode; contentStyle?: StyleProp<ViewStyle>; standalone?: boolean; keyboard?: boolean }>) {
-  const { colors, error } = useApp();
-  return <SafeAreaView edges={standalone ? ['top', 'left', 'right', 'bottom'] : ['top', 'left', 'right']} style={{ flex: 1, backgroundColor: colors.background }}>
-    <KeyboardAvoidingView style={{ flex: 1 }} enabled={keyboard} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-    <ScrollView testID="screen-scroll" keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" style={{ flex: 1, minHeight: 0 }} contentContainerStyle={[styles.page, contentStyle]} contentInsetAdjustmentBehavior="never" automaticallyAdjustContentInsets={false} showsVerticalScrollIndicator={false}>
-      {error ? <View accessibilityRole="alert" style={{ padding: 14, backgroundColor: colors.subtle, borderRadius: 16 }}><Label>{error}</Label></View> : null}
+export function Card({ style, children, hero, ...props }: ViewProps & { hero?: boolean }) {
+  const { colors } = useApp();
+  return (
+    <View {...props} style={[styles.card, { backgroundColor: colors.surface, boxShadow: colors.shadow }, style]}>
+      <LinearGradient
+        pointerEvents="none"
+        colors={hero ? colors.hero : colors.sheen}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 0.86, y: 1 }}
+        style={[
+          StyleSheet.absoluteFill,
+          {
+            borderRadius: StyleSheet.flatten(style)?.borderRadius ?? radius.card,
+            borderWidth: 1,
+            borderColor: colors.rim,
+          },
+        ]}
+      />
       {children}
-    </ScrollView>
-    {/* The tab bar owns the bottom safe inset. This sibling reserves its own height,
+    </View>
+  );
+}
+export function Notice({ children, success = false }: React.PropsWithChildren<{ success?: boolean }>) {
+  const { colors } = useApp();
+  return (
+    <View style={[styles.row, { padding: 12, borderRadius: radius.control, backgroundColor: colors.surface }]}>
+      <Icon
+        name={success ? 'checkmark-circle-outline' : 'alert-circle-outline'}
+        color={success ? colors.positive : colors.warning}
+      />
+      <Label
+        accessibilityRole="alert"
+        style={{ flex: 1, fontSize: 13, lineHeight: 18, color: success ? colors.positive : colors.warning }}
+      >
+        {children}
+      </Label>
+    </View>
+  );
+}
+export function Screen({
+  children,
+  footer,
+  contentStyle,
+  standalone = false,
+  keyboard = false,
+}: React.PropsWithChildren<{
+  footer?: React.ReactNode;
+  contentStyle?: StyleProp<ViewStyle>;
+  standalone?: boolean;
+  keyboard?: boolean;
+}>) {
+  const { error } = useApp();
+  const entry = useTransition(1, timing.appear, 0);
+  return (
+    <SafeAreaView
+      edges={standalone ? ['top', 'left', 'right', 'bottom'] : ['top', 'left', 'right']}
+      style={{ flex: 1 }}
+    >
+      <Atmosphere />
+      <KeyboardAvoidingView
+        style={{ flex: 1 }}
+        enabled={keyboard}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      >
+        <Animated.ScrollView
+          testID="screen-scroll"
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
+          style={{
+            flex: 1,
+            minHeight: 0,
+            opacity: entry.interpolate({ inputRange: [0, 1], outputRange: [0.75, 1] }),
+            transform: [{ translateY: entry.interpolate({ inputRange: [0, 1], outputRange: [6, 0] }) }],
+          }}
+          contentContainerStyle={[styles.page, contentStyle]}
+          contentInsetAdjustmentBehavior="never"
+          automaticallyAdjustContentInsets={false}
+          showsVerticalScrollIndicator={false}
+        >
+          {error ? <Notice>{error}</Notice> : null}
+          {children}
+        </Animated.ScrollView>
+        {/* The tab bar owns the bottom safe inset. This sibling reserves its own height,
         so the scroll viewport ends above the action instead of beneath an overlay. */}
-    <View testID="screen-footer" style={{ flexShrink: 0, width: '100%', maxWidth: 540, alignSelf: 'center', paddingHorizontal: 20, paddingVertical: 6, backgroundColor: colors.background, flexDirection: 'row', alignItems: 'center', gap: 10 }}><View style={{ flex: 1, minWidth: 0 }}>{footer}</View></View>
-    </KeyboardAvoidingView>
-  </SafeAreaView>;
+        <View
+          testID="screen-footer"
+          style={{
+            flexShrink: 0,
+            width: '100%',
+            maxWidth: 540,
+            alignSelf: 'center',
+            paddingHorizontal: 20,
+            paddingTop: 6,
+            paddingBottom: 10,
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: 10,
+          }}
+        >
+          <View style={{ flex: 1, minWidth: 0 }}>{footer}</View>
+          <AIOrb />
+        </View>
+      </KeyboardAvoidingView>
+    </SafeAreaView>
+  );
 }
 export function PageHeading({ eyebrow, title, subtitle }: { eyebrow: string; title: string; subtitle: string }) {
-  return <View style={{ gap: 7, marginBottom: 10 }}>
-    <Label muted style={styles.eyebrow}>{eyebrow}</Label>
-    <Label accessibilityRole="header" style={styles.heading}>{title}</Label>
-    <Label muted>{subtitle}</Label>
-  </View>;
+  return (
+    <View style={{ gap: 4 }}>
+      <Label muted style={styles.eyebrow}>
+        {eyebrow}
+      </Label>
+      <Label accessibilityRole="header" style={styles.heading}>
+        {title}
+      </Label>
+      <Label muted style={typography.caption}>
+        {subtitle}
+      </Label>
+    </View>
+  );
 }
-export function Button({ title, icon, onPress, secondary, disabled, compact }: { title: string; icon?: IconName; onPress: () => void; secondary?: boolean; disabled?: boolean; compact?: boolean }) {
+export function Button({
+  title,
+  icon,
+  onPress,
+  secondary,
+  disabled,
+  compact,
+}: {
+  title: string;
+  icon?: IconName;
+  onPress: () => void;
+  secondary?: boolean;
+  disabled?: boolean;
+  compact?: boolean;
+}) {
   const { colors } = useApp();
-  return <Pressable accessibilityRole="button" accessibilityLabel={title} accessibilityState={{ disabled }} onPress={onPress} disabled={disabled} style={({ pressed }) => ({ opacity: disabled ? 0.5 : pressed ? 0.8 : 1 })}>
-    <LinearGradient colors={secondary ? [colors.subtle, colors.subtle] : ['#3F63DB', '#7955D2']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[styles.button, compact && { minHeight: 46, paddingVertical: 10, borderRadius: 16 }]}>
-      {icon ? <Icon name={icon} color={secondary ? colors.accent : '#FFFFFF'} size={21} /> : null}
-      <Label maxFontSizeMultiplier={compact ? 1.3 : undefined} style={{ color: secondary ? colors.text : '#FFFFFF', fontWeight: '600', fontSize: compact ? 15 : 16 }}>{title}</Label>
-    </LinearGradient>
-  </Pressable>;
+  const press = usePress();
+  return (
+    <Pressable
+      {...press.events}
+      accessibilityRole="button"
+      accessibilityLabel={title}
+      accessibilityState={{ disabled }}
+      onPress={() => {
+        if (!secondary) feedback();
+        onPress();
+      }}
+      disabled={disabled}
+    >
+      <Animated.View
+        style={[
+          press.style,
+          {
+            borderRadius: radius.control,
+            boxShadow: disabled ? undefined : secondary ? colors.smallShadow : colors.actionShadow,
+            opacity: disabled ? 0.55 : 1,
+          },
+        ]}
+      >
+        <LinearGradient
+          colors={secondary ? colors.sheen : colors.primary}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 0.6 }}
+          style={[styles.button, compact && { minHeight: 48, paddingVertical: 10, paddingHorizontal: 12 }]}
+        >
+          {icon ? <Icon name={icon} color={secondary ? colors.accent : colors.white} size={20} /> : null}
+          <Label
+            style={[
+              typography.title,
+              {
+                color: secondary ? colors.text : colors.white,
+                fontSize: compact ? 15 : 16,
+                flexShrink: 1,
+                textAlign: 'center',
+              },
+            ]}
+          >
+            {title}
+          </Label>
+        </LinearGradient>
+      </Animated.View>
+    </Pressable>
+  );
 }
-export function IconButton({ icon, label, onPress }: { icon: IconName; label: string; onPress: () => void }) {
+export function IconButton({
+  icon,
+  label,
+  onPress,
+  disabled = false,
+  filled = false,
+}: {
+  icon: IconName;
+  label: string;
+  onPress: () => void;
+  disabled?: boolean;
+  filled?: boolean;
+}) {
   const { colors } = useApp();
-  return <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={({ pressed }) => ({ width: 46, height: 46, borderRadius: 23, backgroundColor: colors.subtle, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.7 : 1 })}><Icon name={icon} /></Pressable>;
+  const press = usePress();
+  return (
+    <Pressable
+      {...press.events}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      disabled={disabled}
+      accessibilityState={{ disabled }}
+      onPress={onPress}
+    >
+      <Animated.View
+        style={[press.style, { borderRadius: 23, boxShadow: colors.smallShadow, opacity: disabled ? 0.5 : 1 }]}
+      >
+        <LinearGradient
+          colors={filled ? colors.primary : [colors.elevated, colors.surface]}
+          style={{ width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' }}
+        >
+          <Icon name={icon} color={filled ? colors.white : colors.accent} />
+        </LinearGradient>
+      </Animated.View>
+    </Pressable>
+  );
+}
+export function BackLink({
+  title,
+  onPress,
+  disabled,
+}: {
+  title: string;
+  onPress: () => void;
+  disabled?: boolean;
+}) {
+  const { colors } = useApp();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={title}
+      disabled={disabled}
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.row,
+        { minHeight: 44, alignSelf: 'flex-start', gap: 4, opacity: pressed || disabled ? 0.6 : 1 },
+      ]}
+    >
+      <Icon name="chevron-back" size={20} />
+      <Label style={{ color: colors.accent, fontWeight: '500' }}>{title}</Label>
+    </Pressable>
+  );
 }
 export function DemoNote() {
   const { colors } = useApp();
-  return <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}>
-    <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: colors.purple }} />
-    <Label muted style={{ fontSize: 11, lineHeight: 16 }}>DEMO PRIKAZ · izmišljeni podaci i ciljevi</Label>
-  </View>;
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}>
+      <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: colors.purple }} />
+      <Label muted style={{ fontSize: 11, lineHeight: 16 }}>
+        DEMO PRIKAZ · izmišljeni podaci i ciljevi
+      </Label>
+    </View>
+  );
 }
 export const styles = StyleSheet.create({
-  page: { width: '100%', maxWidth: 540, alignSelf: 'center', paddingHorizontal: 20, paddingTop: 18, paddingBottom: 24, gap: 16 },
-  card: { borderWidth: 1, borderRadius: 26, padding: 20, gap: 16 },
-  heading: { fontSize: 31, lineHeight: 38, fontWeight: '700', letterSpacing: -1 },
-  eyebrow: { fontSize: 11, lineHeight: 18, fontWeight: '700', letterSpacing: 2 },
-  button: { minHeight: 54, paddingVertical: 14, paddingHorizontal: 18, borderRadius: 19, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 9 },
+  page: {
+    width: '100%',
+    maxWidth: 540,
+    alignSelf: 'center',
+    paddingHorizontal: space.page,
+    paddingTop: space.gutter,
+    paddingBottom: space.lg,
+    gap: space.gutter,
+  },
+  card: { borderRadius: radius.card, padding: space.page, gap: space.gutter },
+  heading: typography.heading,
+  eyebrow: typography.eyebrow,
+  button: {
+    minHeight: 52,
+    paddingVertical: 14,
+    paddingHorizontal: 18,
+    borderRadius: radius.control,
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: 9,
+  },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  title: { fontWeight: '600', fontSize: 16, lineHeight: 23 },
+  title: typography.title,
+  section: typography.section,
+  metric: typography.metric,
 });

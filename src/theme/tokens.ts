@@ -1,6 +1,84 @@
-const shared = { blue: '#4776F5', purple: '#8B72ED', orange: '#DF712A', radius: 26 };
-export const palettes = {
-  light: { ...shared, background: '#F7F8FC', surface: '#FFFFFF', subtle: '#F1F3FB', text: '#17203A', muted: '#62708B', border: '#E6EAF4', track: '#E6EAF8', accent: '#3D62D5', positive: '#267B60' },
-  dark: { ...shared, background: '#101116', surface: '#1A1D28', subtle: '#232737', text: '#F5F6FC', muted: '#A6B0CA', border: '#2C3245', track: '#323A54', accent: '#9CAFFF', positive: '#80D2B2' },
+import type { TextStyle } from 'react-native';
+
+export const space = { xs: 4, sm: 8, md: 12, gutter: 16, page: 20, lg: 24, xl: 32 };
+export const radius = { control: 16, inset: 20, panel: 24, card: 28, dock: 32 };
+export const timing = { press: 155, switch: 210, appear: 310, data: 360 };
+export const typography = {
+  heading: { fontSize: 30, lineHeight: 37, fontWeight: '600', letterSpacing: -1 },
+  section: { fontSize: 19, lineHeight: 25, fontWeight: '600', letterSpacing: -0.45 },
+  title: { fontSize: 16, lineHeight: 22, fontWeight: '600', letterSpacing: -0.25 },
+  body: { fontSize: 15, lineHeight: 21, fontWeight: '400' },
+  caption: { fontSize: 13, lineHeight: 18, fontWeight: '500' },
+  eyebrow: { fontSize: 11, lineHeight: 16, fontWeight: '600', letterSpacing: 1.65 },
+  metric: { fontSize: 36, lineHeight: 43, fontWeight: '600', letterSpacing: -1.3, fontVariant: ['tabular-nums'] },
+} satisfies Record<string, TextStyle>;
+
+const shared = {
+  primary: ['#436ACE', '#695ACB'] as const,
+  orb: ['#D1F1FF', '#80AEFF', '#716BDA', '#B29AF4'] as const,
+  white: '#FFFFFF',
+  actionShadow: '0 5px 13px rgba(74, 86, 196, 0.23)',
 };
-export type Palette = typeof palettes.light;
+export const palettes = {
+  light: {
+    ...shared,
+    background: '#F1F3FA',
+    surface: '#FCFDFF',
+    subtle: '#EBEFF9',
+    elevated: '#FFFFFF',
+    text: '#19243F',
+    muted: '#586584',
+    border: '#DAE1F0',
+    track: '#E1E7F4',
+    accent: '#4759BC',
+    positive: '#1A766B',
+    warning: '#974627',
+    blue: '#5287D9',
+    purple: '#8C79D9',
+    orange: '#D79055',
+    sky: '#C2D9FF',
+    haze: '#D9CEFF',
+    rim: '#FFFFFFCC',
+    glass: 'rgba(251,253,255,0.78)',
+    sheen: ['#FFFFFF', '#F8FAFF'],
+    hero: ['#FFFFFF', '#F4F6FF'],
+    pool: ['#E3F1FF', '#E6EAFE'],
+    ocean: ['#4D80DC', '#72B4E9'],
+    ring: ['#639EF4', '#747BE7', '#A58CE7'],
+    shadow: '0 8px 20px rgba(59,83,149,0.10)',
+    smallShadow: '0 3px 9px rgba(45,67,131,0.10)',
+    dockShadow: '0 4px 16px rgba(46,67,125,0.14)',
+    focus: '#DBE7FF',
+  },
+  dark: {
+    ...shared,
+    background: '#101529',
+    surface: '#222947',
+    subtle: '#1A203C',
+    elevated: '#333D64',
+    text: '#F5F6FC',
+    muted: '#B5BEDF',
+    border: '#394365',
+    track: '#374265',
+    accent: '#B3B8FF',
+    positive: '#93D6C7',
+    warning: '#FFB6A6',
+    blue: '#83B8FF',
+    purple: '#B8A3FF',
+    orange: '#F5BC8C',
+    sky: '#32487B',
+    haze: '#433974',
+    rim: '#FFFFFF14',
+    glass: 'rgba(35,42,73,0.8)',
+    sheen: ['#272F50', '#1D2440'],
+    hero: ['#303B66', '#202646'],
+    pool: ['#303F69', '#30416D'],
+    ocean: ['#72A9FF', '#89D0EF'],
+    ring: ['#89CDFF', '#8B9AFF', '#C3A8FF'],
+    shadow: '0 8px 20px rgba(4,7,25,0.24)',
+    smallShadow: '0 3px 10px rgba(3,7,24,0.19)',
+    dockShadow: '0 5px 16px rgba(2,6,20,0.28)',
+    focus: '#394571',
+  },
+} satisfies Record<string, Record<string, string | readonly [string, string, ...string[]]>>;
+export type Palette = typeof palettes.light | typeof palettes.dark;

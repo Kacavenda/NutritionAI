@@ -29,16 +29,16 @@ test('morning calculations exclude night, unknown, deleted, future and out-of-wi
     { ...base, id: 'future', local_date: '2026-10-15', measured_at: '2026-10-15T06:00:00Z', weight_kg: 120 },
     { ...base, id: 'old', local_date: '2026-10-01', measured_at: '2026-10-01T06:00:00Z', weight_kg: 130 },
   ], '2026-10-14');
-  assert.equal(summary.latest?.weight_kg, 73.4);
+  assert.equal(summary.latest?.weight_kg, 92.6);
   assert.equal(summary.week.length, 7);
   assert.ok(Math.abs(summary.change! + 0.8) < 0.0001);
   assert.equal(morningSummary([{ ...base, period: 'unknown' }], '2026-10-14').latest, null);
 });
 test('duplicate morning readings use the latest measurement for each date; sparse data has no false trend', () => {
   const row = demoSnapshot('2026-10-14').weights[6];
-  const summary = morningSummary([row, { ...row, id: 'second', measured_at: '2026-10-14T07:00:00Z', weight_kg: 73.3 }], '2026-10-14');
+  const summary = morningSummary([row, { ...row, id: 'second', measured_at: '2026-10-14T07:00:00Z', weight_kg: 92.5 }], '2026-10-14');
   assert.equal(summary.week.length, 1);
-  assert.equal(summary.latest?.weight_kg, 73.3);
+  assert.equal(summary.latest?.weight_kg, 92.5);
   assert.equal(summary.change, null);
 });
 test('calendar grouping uses Europe/Belgrade through midnight and daylight saving boundaries', () => {

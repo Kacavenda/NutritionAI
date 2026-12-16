@@ -13,11 +13,7 @@
       ]
     }
   },
-  "exclude": [
-    "node_modules",
-    "dist",
-    "dist-ios"
-  ],
+  "exclude": ["supabase/functions/ai-chat/index.ts", "node_modules", "dist", "dist-ios"],
   "include": [
     "**/*.ts",
     "**/*.tsx"

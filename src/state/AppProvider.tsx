@@ -1,14 +1,28 @@
-import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { AppState, useColorScheme } from 'react-native';
 import type { NutritionRepository, Snapshot, ThemePreference } from '../domain/models';
 import { openRepository } from '../storage/openRepository';
 import { palettes, type Palette } from '../theme/tokens';
+import { openJournal } from '../storage/openJournal';
+import { EMPTY_GOALS, type DataMode, type Goals, type JournalEntry, type JournalRepository, type JournalState } from '../domain/journal';
+import { DEMO_GOALS } from '../domain/demo';
+import { initialAIState } from '../ai/initialContext';
+import type { AICommand } from '../ai/models';
+
 type AppContextValue = {
   data: Snapshot; ready: boolean; error: string | null; busy: boolean;
   theme: ThemePreference; dark: boolean; colors: Palette;
   setTheme: (theme: ThemePreference) => Promise<void>;
   runTest: (remove?: boolean) => Promise<void>;
   reload: () => void;
+  mode: DataMode; entries: JournalEntry[]; goals: Goals;
+  setMode: (mode: DataMode) => Promise<void>;
+  saveEntry: (entry: JournalEntry, operationId: string, baseRevision: number) => Promise<void>;
+  saveGoals: (goals: Goals) => Promise<void>;
+  personal: JournalState;
+  journal: JournalRepository | null;
+  acceptSync: (state: JournalState) => void;
+  applyAI: (command: AICommand) => Promise<void>;
 };
 const Context = createContext<AppContextValue | null>(null);
 export function AppProvider({ children }: React.PropsWithChildren) {
@@ -19,21 +33,26 @@ export function AppProvider({ children }: React.PropsWithChildren) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  const [journal, setJournal] = useState<JournalRepository | null>(null);
+  const [personal, setPersonal] = useState<JournalState>({ entries: [], goals: EMPTY_GOALS, mode: 'demo', ai: initialAIState(), weights: [], symptoms: [] });
+  const writing = useRef(false);
   useEffect(() => {
     let active = true;
-    openRepository().then(async (repo) => {
+    Promise.all([openRepository(), openJournal()]).then(async ([repo, personalRepo]) => {
       const snapshot = await repo.read();
       const preference = await repo.getTheme();
-      if (active) { setRepository(repo); setData(snapshot); updateTheme(preference); setError(null); }
+      const state = await personalRepo.read();
+      if (active) { setRepository(repo); setJournal(personalRepo); setPersonal(state); setData(snapshot); updateTheme(preference); setError(null); }
     }).catch(() => { if (active) setError('Lokalna baza nije dostupna. Pokušaj ponovo.'); });
     return () => { active = false; };
   }, [attempt]);
   useEffect(() => {
     const sub = AppState.addEventListener('change', (state) => {
       if (state === 'active' && repository) repository.read().then(setData).catch(() => setError('Podaci nisu osveženi. Pokušaj ponovo.'));
+      if (state === 'active' && journal && !writing.current) journal.read().then(setPersonal).catch(() => setError('Dnevnik nije osvežen. Pokušaj ponovo.'));
     });
     return () => sub.remove();
-  }, [repository]);
+  }, [repository, journal]);
   const setTheme = useCallback(async (next: ThemePreference) => {
     if (!repository) return;
     try { await repository.setTheme(next); updateTheme(next); setError(null); }
@@ -48,8 +67,24 @@ export function AppProvider({ children }: React.PropsWithChildren) {
     } catch { setError('Test nije sačuvan. Pokušaj ponovo.'); }
     finally { setBusy(false); }
   }, [repository, busy]);
+  const mutate = useCallback(async (action: (repo: JournalRepository) => Promise<void>) => {
+    if (!journal) throw new Error('Dnevnik još nije spreman.');
+    if (writing.current) throw new Error('Sačekaj da se prethodni unos sačuva.');
+    writing.current = true; setBusy(true); setError(null);
+    try { await action(journal); setPersonal(await journal.read()); }
+    finally { writing.current = false; setBusy(false); }
+  }, [journal]);
+  const setMode = useCallback((mode: DataMode) => mutate((repo) => repo.setMode(mode)), [mutate]);
+  const saveEntry = useCallback((entry: JournalEntry, operationId: string, baseRevision: number) => mutate((repo) => repo.save(entry, operationId, baseRevision)), [mutate]);
+  const saveGoals = useCallback((goals: Goals) => mutate((repo) => repo.setGoals(goals)), [mutate]);
+  const applyAI = useCallback((command: AICommand) => mutate((repo) => repo.applyAI(command)), [mutate]);
+  const acceptSync = useCallback((state: JournalState) => {
+    if (!writing.current) setPersonal(state);
+  }, []);
   const dark = theme === 'dark' || (theme === 'system' && system === 'dark');
-  return <Context.Provider value={{ data, ready: !!repository, error, busy, theme, dark, colors: palettes[dark ? 'dark' : 'light'], setTheme, runTest,
+  const shown = personal.mode === 'demo' ? data : { consumption: personal.entries, weights: personal.weights, testSavedAt: null };
+  return <Context.Provider value={{ data: shown, ready: !!repository && !!journal, error, busy, theme, dark, colors: palettes[dark ? 'dark' : 'light'], setTheme, runTest,
+    mode: personal.mode, entries: personal.entries, goals: personal.mode === 'demo' ? DEMO_GOALS : personal.goals, setMode, saveEntry, saveGoals, personal, applyAI, journal, acceptSync,
     reload: () => { setError(null); setAttempt((v) => v + 1); } }}>{children}</Context.Provider>;
 }
 export function useApp() {

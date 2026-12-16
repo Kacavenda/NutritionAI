@@ -1,0 +1,9 @@
+project_id = "nutrition-ai"
+
+[auth]
+enable_signup = false
+enable_anonymous_sign_ins = false
+
+[functions.ai-chat]
+verify_jwt = true
+import_map = "./functions/deno.json"
