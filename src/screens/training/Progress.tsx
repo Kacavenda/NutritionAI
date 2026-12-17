@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useApp } from '../../state/AppProvider';
+import { trainingNumber as fmt } from '../../domain/decimalInput';
 import { useTraining } from '../../training/TrainingProvider';
 import {
   dateWindow,
@@ -32,9 +33,9 @@ import {
   split,
   dense,
   back,
-  fmt,
   Metric,
 } from '../../components/JournalUI';
+import { blockMoves, comparisonDraft, selectedBlock } from '../../training/blocks';
 import { Trend } from '../../components/Charts';
 
 const descriptions = [
@@ -76,14 +77,24 @@ export function Progress({ analysis = false }: { analysis?: boolean }) {
   }>();
   const today = localDate();
   const history = React.useMemo(() => sortedHistory(data.history), [data.history]);
+  const sourceBlock = selectedBlock(data);
   const names = [
     ...new Set([
+      ...(sourceBlock ? blockMoves(sourceBlock).map((m) => m.name) : []),
+      ...data.blocks.flatMap((b) =>
+        blockMoves(b)
+          .filter((m) => m.results.length)
+          .map((m) => m.name),
+      ),
       ...history.flatMap((w) => w.moves.filter((m) => m.sets.length).map((m) => m.name)),
       ...Object.values(data.plan).flat(),
       ...data.custom,
     ]),
   ];
-  const [name, change] = useState(names.find((v) => v === params.exercise) ?? names[0] ?? '');
+  const recommended = analysis
+    ? data.blocks.flatMap(blockMoves).find((m) => m.results.length)?.name
+    : undefined;
+  const [name, change] = useState(names.find((v) => v === params.exercise) ?? recommended ?? names[0] ?? '');
   const [metric, choose] = useState(
     Math.max(
       0,
@@ -198,7 +209,13 @@ export function Progress({ analysis = false }: { analysis?: boolean }) {
       from: analysis ? 'analysis' : 'progress',
     });
   };
+  const blockDraft = analysis && mode === 'personal' ? comparisonDraft(data.blocks, name) : '';
+  const compare = () => {
+    prepareQuestion(blockDraft);
+    open('/ai-modal', { training: '1' });
+  };
   const ask = () => {
+    if (!last && blockDraft) return compare();
     if (mode !== 'personal' || !last) return router.navigate('/ai');
     const condition = match === undefined ? '' : ' (' + filter(match) + ')';
     const points = [first, last]
@@ -252,6 +269,27 @@ export function Progress({ analysis = false }: { analysis?: boolean }) {
         )
       }
     >
+      {analysis && !picker && data.blocks.length ? (
+        <Card style={dense}>
+          <Title icon="grid-outline">Rezultati iz blokova</Title>
+          {blockDraft ? (
+            <>
+              <Hint>{blockDraft.split('\n').slice(1).join('\n')}</Hint>
+              <Hint>Pregledaj poruku pre slanja. Linkovi i komentari nisu uključeni.</Hint>
+              <Link icon="pulse" onPress={compare}>
+                Uporedi blokove sa AI
+              </Link>
+            </>
+          ) : (
+            <Hint>
+              {mode === 'demo'
+                ? 'Za poređenje otvori lični dnevnik.'
+                : 'Za ovu vežbu nema popunjenih rezultata u tabelama. Planirane serije se ne računaju.'}
+            </Hint>
+          )}
+          <Hint>Grafikon ispod prikazuje samo treninge iz dnevnika aplikacije.</Hint>
+        </Card>
+      ) : null}
       {picker === 'exercise' ? (
         <ExercisePicker
           names={names}

@@ -5,6 +5,7 @@ import { LinearGradient as Fill } from 'expo-linear-gradient';
 import { useApp } from '../state/AppProvider';
 import { Icon, Label } from './ui';
 import { number } from '../domain/summary';
+import { microNumber } from '../domain/nutrientNames';
 import type { WeightEntry } from '../domain/models';
 import { useMetric, useTransition } from '../theme/motion';
 import { timing, typography } from '../theme/tokens';
@@ -211,7 +212,11 @@ export function Trend({
           }}
         >
           <Label style={[typography.caption, { color: colors.accent }]}>
-            {date(focus.day)} · {number(focus.value, unit === 'ml' ? 0 : 1)} {unit}
+            {date(focus.day)} ·{' '}
+            {unit === 'mg' || unit === 'µg'
+              ? microNumber(focus.value)
+              : number(focus.value, unit === 'ml' ? 0 : 1)}{' '}
+            {unit}
           </Label>
         </View>
       ) : null}

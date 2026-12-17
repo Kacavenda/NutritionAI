@@ -75,7 +75,7 @@ test('exercise progress keeps the chosen range and series through details, analy
   await chart.click({ position: { x: 8, y: 55 } });
   await expect(p).toHaveURL(/finish\?.*sample2026-09-21/);
   await expect(p.getByText('Serija 1 · 5 ponavljanja')).toBeVisible();
-  await expect(p.getByText('117,5', { exact: true })).toBeVisible();
+  await expect(p.getByText('117.5', { exact: true })).toBeVisible();
   await button(p, 'Nazad na napredak').click();
   await expect(button(p, '90 dana')).toHaveAttribute('aria-pressed', 'true');
   await expect(button(p, '5 pon.')).toBeVisible();
@@ -137,10 +137,10 @@ test('edit a non-final set without adding one or restarting rest and keep notes 
   await button(p, 'Izmeni seriju 1, 80 kg × 5').click();
   await field(p, 'Težina u kg').fill('82,5');
   await button(p, 'Sačuvaj izmenu').click();
-  await button(p, 'Beleška').click();
+  await expect(field(p, 'Komentar za vežbu')).toBeVisible();
   await field(p, 'Komentar za vežbu').fill('Uža pozicija');
   await p.reload();
-  await expect(button(p, 'Izmeni seriju 1, 82,5 kg × 5')).toBeVisible();
+  await expect(button(p, 'Izmeni seriju 1, 82.5 kg × 5')).toBeVisible();
   await expect(field(p, 'Komentar za vežbu')).toHaveValue('Uža pozicija');
   const active = await p.evaluate((k) => JSON.parse(localStorage.getItem(k)!).active, trainingKey);
   expect(active.breakUntil).toBe(data.active!.breakUntil);
@@ -212,4 +212,80 @@ test('older history can be expanded and session source is independent of the cur
   await expect(p.getByText('Prethodni plan', { exact: true }).filter({ visible: true })).toBeVisible();
   await button(p, 'Rezultati').click();
   await expect(p).toHaveURL(/finish\?.*id=old0/);
+});
+test('set entry keeps three distinct, aligned inputs on a narrow phone', async ({ page: p }) => {
+  await p.setViewportSize({ width: 320, height: 680 });
+  await seed(p);
+  await p.goto('/session');
+  await expect(p.getByText('Serija', { exact: true })).toHaveCount(0);
+  const inputs = p.getByRole('textbox', { name: /^(Težina u kg|Ponavljanja|RPE)$/ });
+  await expect(inputs).toHaveCount(3);
+  for (const name of ['Težina u kg', 'Ponavljanja', 'RPE']) {
+    await field(p, name).click({ trial: true });
+  }
+  const boxes = await inputs.evaluateAll((nodes) =>
+    nodes.map((input) => {
+      const { x, y, width } = input.getBoundingClientRect();
+      return { x, y, width };
+    }),
+  );
+  for (let i = 1; i < boxes.length; i++) {
+    expect(boxes[i].y).toBeCloseTo(boxes[0].y, 0);
+    expect(boxes[i].x).toBeGreaterThanOrEqual(boxes[i - 1].x + boxes[i - 1].width);
+  }
+  await field(p, 'Težina u kg').fill('145,5');
+  await field(p, 'Ponavljanja').fill('3');
+  await field(p, 'RPE').fill('6,5');
+  await expect(field(p, 'Težina u kg')).toHaveValue('145.5');
+  await expect(field(p, 'Ponavljanja')).toHaveValue('3');
+  await expect(field(p, 'RPE')).toHaveValue('6.5');
+});
+
+test('cancel and confirm a workout reset without touching a prior workout or the daily journal', async ({
+  page: p,
+}) => {
+  const state = fixture();
+  state.active!.moves[0].sets = [{ kg: 85, reps: 5, rpe: 7 }];
+  state.active!.moves[0].note = 'Probni komentar';
+  state.active!.breakUntil = now.getTime() + 80000;
+  state.active!.note = 'Samo ova vežba';
+  await seed(p, state);
+  await p.goto('/session');
+  const stored = () => p.evaluate((k) => JSON.parse(localStorage.getItem(k)!), trainingKey);
+  const initial = await stored();
+  await button(p, 'Resetuj trening').click();
+  await expect(p.getByText('Resetuj samo ovaj trening?')).toBeVisible();
+  await button(p, 'Odustani').click();
+  await expect(p.getByText('Resetuj samo ovaj trening?')).toHaveCount(0);
+  expect(await stored()).toEqual(initial);
+  await button(p, 'Resetuj trening').click();
+  await button(p, 'Obriši i pokreni ponovo').click();
+  await expect(p.getByText('0 od 3', { exact: true })).toBeVisible();
+  await expect(field(p, 'Težina u kg')).toHaveValue('');
+  const after = await stored();
+  expect(after.active.id).not.toBe(initial.active.id);
+  expect(after.active.breakUntil).toBe(0);
+  expect(after.active.note).toBe('');
+  expect(after.active.moves[0].sets).toEqual([]);
+  expect(after.active.moves[0].note).toBe('');
+  expect(after.history).toEqual(initial.history);
+  expect(after.blocks).toEqual(initial.blocks);
+  await p.reload();
+  await expect(p.getByText('0 od 3', { exact: true })).toBeVisible();
+});
+test('reset from a completed entry starts a clean session and pauses an unrelated session', async ({
+  page: p,
+}) => {
+  const state = fixture();
+  const selected = state.history[0];
+  await seed(p, state);
+  await p.goto('/finish?id=' + encodeURIComponent(selected.id));
+  await button(p, 'Resetuj trening').click();
+  await button(p, 'Obriši i pokreni ponovo').click();
+  await expect(p).toHaveURL(/\/session/);
+  const after = await p.evaluate((k) => JSON.parse(localStorage.getItem(k)!), trainingKey);
+  expect(after.history).toHaveLength(state.history.length - 1);
+  expect(after.active.moves[0].sets).toEqual([]);
+  expect(after.active.active).toEqual(0);
+  expect(after.held[0].id).toBe(state.active!.id);
 });

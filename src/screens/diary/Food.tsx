@@ -6,6 +6,7 @@ import {
   foods, findFoods, portionFor, amountFor, basisText, byPiece, catalogDraft, isDrink, sourceLabel,
   fold, type Filter, type Food,
 } from '../../catalog/foods';
+import { MicroPreview } from '../../components/MicroPreview';
 import { useAI } from '../../ai/AIProvider';
 import { getSupabaseClient } from '../../config/supabase';
 import { useApp } from '../../state/AppProvider';
@@ -210,6 +211,8 @@ export function Details() {
           ))}
         </View>
       </Card>
+      <MicroPreview intake={{ title: f[0], item_kind: drink ? 'beverage' : 'food',
+        unit: drink ? 'ml' : byPiece(f) ? 'portion' : 'g', quantity: byPiece(f) ? 1 : 100 }} />
       <Card>
         <Title icon="book-outline">Izvor podataka</Title>
         <Hint>{guidance(f)}</Hint>
@@ -306,6 +309,8 @@ export function Portion() {
         <Hint>{guidance(f)}</Hint>
         {drink && good && f[6]?.source !== 'water' ? <Hint>{fmt(amount)} ml ulazi u ukupnu tečnost.</Hint> : null}
       </Card>
+      {good ? <MicroPreview intake={{ title: f[0], item_kind: drink ? 'beverage' : 'food',
+        unit: drink ? 'ml' : piece ? 'portion' : 'g', quantity: amount }} /> : null}
       <View style={split}>
         <Link icon="information-circle-outline" onPress={() => back('/search')}>Detalji</Link>
         <Link icon="create-outline" onPress={() => open('/manual', { ...params, meal: label, food, quantity: qty })}>

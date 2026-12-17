@@ -2,8 +2,9 @@ import React, { useState } from 'react';
 import { View, Pressable } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useApp } from '../../state/AppProvider';
+import { trainingNumber as fmt } from '../../domain/decimalInput';
 import { useTraining } from '../../training/TrainingProvider';
-import { estimate, planDate, sortedHistory, type Workout } from '../../training/model';
+import { estimate, planDate, sortedHistory, switchWorkout, type Workout } from '../../training/model';
 import { localDate, weekDates, shiftDay } from '../../domain/summary';
 import { Card, Button, IconButton, Label, Notice } from '../../components/ui';
 import { Field } from '../../components/JournalControls';
@@ -22,14 +23,20 @@ import {
   split,
   dense,
   back,
-  fmt,
   Metric,
   Amount,
 } from '../../components/JournalUI';
+import { selectedBlock, hasVisibleRows } from '../../training/blocks';
+import { sourceFor, syncWorkout } from '../../training/live';
 import { Meter } from '../../components/Charts';
 
 export function Log() {
-  const { data } = useTraining();
+  const { data, save } = useTraining();
+  const restore = (w: Workout) => {
+    const source = sourceFor(data, w);
+    const target = source ? syncWorkout(w, source) : w;
+    if (save((current) => switchWorkout(current, target))) open(target.moves.length ? '/session' : '/finish');
+  };
   const { date } = useLocalSearchParams<{ date?: string }>();
   const day = planDate(date);
   const start = weekDates(day)[0];
@@ -38,7 +45,11 @@ export function Log() {
   const history = sortedHistory(data.history);
   const recent = history.filter((w) => w.day >= start && w.day <= end);
   const older = history.filter((w) => w.day < start || w.day > end);
-  const total = Object.values(data.plan).filter((a) => a.length).length;
+  const block = selectedBlock(data);
+  const week = block?.weeks[block.week ?? 0];
+  const total = Object.values(block ? (hasVisibleRows(week) ? (week?.days ?? {}) : {}) : data.plan).filter(
+    (a) => a.length,
+  ).length;
   const row = (w: Workout) => (
     <Row
       key={w.id}
@@ -102,6 +113,22 @@ export function Log() {
         {recent.map(row)}
         {!recent.length ? <Hint>Nema završenih treninga u ovoj nedelji.</Hint> : null}
       </Card>
+      {data.held?.length ? (
+        <Card style={dense}>
+          <Title icon="pause-outline">Pauzirani treninzi</Title>
+          <Hint>Nastavi trening ili pregledaj sačuvane unose. Trenutni trening ostaje sačuvan.</Hint>
+          {data.held.map((w) => (
+            <Row
+              key={w.id}
+              name={w.name}
+              detail={[w.source, w.planSlot, dateText(w.day)].filter(Boolean).join(' · ')}
+              icon="barbell-outline"
+              value={w.moves.length ? 'Nastavi' : 'Pregled'}
+              onPress={() => restore(w)}
+            />
+          ))}
+        </Card>
+      ) : null}
       {older.length ? (
         <Card style={dense}>
           <Title icon="time-outline">{current ? 'Raniji treninzi' : 'Ostali treninzi'}</Title>
@@ -254,7 +281,7 @@ export function Calculator() {
     >
       <Card>
         <Title icon="barbell-outline">Težina u kg</Title>
-        <Amount label="Težina" value={kg} change={weight} min={0} max={2000} step={2.5} />
+        <Amount decimalPoint label="Težina" value={kg} change={weight} min={0} max={2000} step={2.5} />
         <Title icon="repeat">Ponavljanja</Title>
         <Amount label="Ponavljanja" value={reps} change={count} min={1} max={100} />
       </Card>
@@ -262,9 +289,9 @@ export function Calculator() {
         <Title icon="speedometer-outline">Procenjeni 1RM</Title>
         {ok ? (
           <>
-            <Metric unit="kg">{fmt(max)}</Metric>
+            <Metric unit="kg">{fmt(max, 1)}</Metric>
             {[90, 80, 70].map((p) => (
-              <Row key={p} name={p + '% maksimuma'} value={fmt((max * p) / 100) + ' kg'} />
+              <Row key={p} name={p + '% maksimuma'} value={fmt((max * p) / 100, 1) + ' kg'} />
             ))}
           </>
         ) : (

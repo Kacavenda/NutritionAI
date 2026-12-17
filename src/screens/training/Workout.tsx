@@ -1,12 +1,17 @@
 import React, { useEffect, useState } from 'react';
-import { View, Pressable } from 'react-native';
+import { View, Pressable, Platform, Modal, ScrollView, Keyboard } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { exercises } from '../../catalog/exercises';
 import { fold } from '../../catalog/foods';
 import { weekDates } from '../../domain/summary';
 import { useApp } from '../../state/AppProvider';
+import { trainingNumber as fmt } from '../../domain/decimalInput';
 import { useTraining } from '../../training/TrainingProvider';
 import {
+  coveredSets,
+  planIndex,
+  recordSet,
+  skipSet,
   elapsed,
   planDate,
   moveFor,
@@ -31,9 +36,19 @@ import {
   split,
   dense,
   back,
-  fmt,
   Metric,
 } from '../../components/JournalUI';
+import { useWriter } from '../../training/useLive';
+import { sourceFor, weekFor, finishWorkout } from '../../training/live';
+import {
+  nextStep,
+  openingLoad,
+  loadChoice,
+  stepFields,
+  sourceLine,
+  hasVisibleRows,
+  selectedBlock,
+} from '../../training/blocks';
 import { SourceRow } from './Plan';
 
 export function Exercises() {
@@ -179,10 +194,147 @@ const clock = (s: number) =>
   String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
 export function Session() {
   const { data } = useTraining();
-  return data.active ? (
-    <Exercise key={data.active.id + '-' + data.active.active} workout={data.active} />
-  ) : (
-    <NoSession />
+  const w = data.active;
+  if (!w) return <NoSession />;
+  const move = w.moves[w.active];
+  const source = sourceFor(data, w);
+  if (!move || (source && !hasVisibleRows(weekFor(source, w)))) return <NoVisibleExercise w={w} />;
+  return <Exercise key={[w.id, w.active, move.name, move.steps?.[0]?.row].join('-')} workout={w} />;
+}
+function ResetButton({
+  w,
+  writer,
+  fromReview = false,
+}: {
+  w: Workout;
+  writer: ReturnType<typeof useWriter>;
+  fromReview?: boolean;
+}) {
+  const { colors } = useApp();
+  const [visible, show] = useState(false);
+  const [error, fail] = useState('');
+  const synced = Object.keys(w.sent ?? {}).length > 0;
+  const count = [...w.moves, ...(w.unlisted ?? [])].reduce((n, m) => n + m.sets.length, 0);
+  const close = () => {
+    if (!writer.sending) show(false);
+  };
+  const run = async () => {
+    fail('');
+    try {
+      await writer.reset();
+      show(false);
+      if (fromReview) router.dismissTo('/session');
+    } catch (e) {
+      fail(e instanceof Error ? e.message : 'Reset nije potvrđen. Pokušaj ponovo.');
+    }
+  };
+  return (
+    <>
+      <Button
+        compact
+        secondary
+        icon="refresh"
+        title="Resetuj trening"
+        disabled={writer.sending}
+        onPress={() => {
+          Keyboard.dismiss();
+          fail('');
+          show(true);
+        }}
+      />
+      <Modal visible={visible} animationType="fade" transparent onRequestClose={close}>
+        <View
+          accessibilityViewIsModal
+          style={{
+            flex: 1,
+            backgroundColor: 'rgba(5,10,25,0.75)',
+            justifyContent: 'center',
+            alignItems: 'center',
+            paddingHorizontal: 20,
+            paddingVertical: 50,
+          }}
+        >
+          <View style={{ maxHeight: '100%', width: '100%', maxWidth: 450 }}>
+            <ScrollView
+              contentContainerStyle={{
+                gap: 14,
+                padding: 20,
+                backgroundColor: colors.surface,
+                borderRadius: 22,
+              }}
+            >
+              <Title icon="refresh">Resetuj samo ovaj trening?</Title>
+              <Label style={{ fontWeight: '600' }}>
+                {[w.source, w.planSlot].filter(Boolean).join(' · ')}
+              </Label>
+              <Hint>
+                {w.name} · {dateText(w.day)} · {count}{' '}
+                {count % 10 >= 2 && count % 10 <= 4 && (count % 100 < 12 || count % 100 > 14)
+                  ? 'serije'
+                  : 'serija'}
+              </Hint>
+              <Label>Obrisaćeš serije, beleške i vreme ovog treninga. Krećeš od prve vežbe.</Label>
+              <Hint>
+                {synced
+                  ? 'U Google tabeli uklanjaju se potvrđeni rezultati i komentari ovog treninga. Kilaže u „Trener → LOAD“ brišu se samo ako servis potvrdi da ih je aplikacija upisala i da se nisu promenile.'
+                  : 'Za ovaj trening nema potvrđenih upisa iz aplikacije. Reset se odnosi samo na telefon.'}
+              </Hint>
+              <Hint>Formule, trenerov plan i ostali treninzi ostaju sačuvani.</Hint>
+              {error ? <Notice>{error}</Notice> : null}
+              <Button title="Odustani" disabled={writer.sending} onPress={close} />
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Obriši i pokreni ponovo"
+                disabled={writer.sending}
+                onPress={() => void run()}
+                style={{ alignItems: 'center', justifyContent: 'center', minHeight: 48 }}
+              >
+                <Label style={{ color: colors.warning, fontWeight: '600', textAlign: 'center' }}>
+                  {writer.sending ? 'Proveravam podatke…' : 'Obriši i pokreni ponovo'}
+                </Label>
+              </Pressable>
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
+    </>
+  );
+}
+function NoVisibleExercise({ w }: { w: Workout }) {
+  const writer = useWriter(w);
+  const { data } = useTraining();
+  const hasBlock = !!selectedBlock(data);
+  return (
+    <Page
+      title="Trening u toku"
+      tag={w.source}
+      fallback="/training"
+      footer={
+        w.moves.length || hasBlock ? (
+          <Cta
+            title={hasBlock ? 'Izaberi dan iz plana' : 'Otvori plan'}
+            onPress={() => router.dismissTo('/training')}
+          />
+        ) : (
+          <Cta title="Pregled i završetak" onPress={() => open('/finish')} />
+        )
+      }
+    >
+      <Hint>
+        {w.moves.length
+          ? 'Proveravam vidljive redove treninga.'
+          : 'Trenutno nema vidljivih vežbi za ovaj dan.'}{' '}
+        Sačuvane serije i beleške ostaju u dnevniku.
+      </Hint>
+      {writer.status ? <Hint>{writer.status}</Hint> : null}
+      {!w.moves.length ? (
+        hasBlock ? (
+          <Link to="/finish">Pregled i završetak</Link>
+        ) : (
+          <Link to="/training">Otvori plan</Link>
+        )
+      ) : null}
+    </Page>
   );
 }
 function NoSession() {
@@ -204,30 +356,57 @@ function NoSession() {
 }
 function Exercise({ workout: w }: { workout: Workout }) {
   const { data, save } = useTraining();
-  const { colors } = useApp();
+  const { colors, mode } = useApp();
   const [now, tick] = useState(Date.now);
   useEffect(() => {
     const timer = setInterval(() => tick(Date.now()), 1000);
     return () => clearInterval(timer);
   }, []);
   const move = w.moves[w.active];
+  const writer = useWriter(w);
+  const source = sourceFor(data, w);
+  const sourceWeek = source && weekFor(source, w);
+  const detail = w.origin && sourceWeek?.info?.[w.origin.day];
   const previous = React.useMemo(
     () => previousMove(data.history, w, move.name),
     [data.history, w, move.name],
   );
   const last = move.sets.at(-1) ?? previous?.sets.at(-1);
-  const [kg, weight] = useState(last ? String(last.kg).replace('.', ',') : '');
-  const [reps, count] = useState(String(last?.reps ?? parseInt(move.reps, 10)));
-  const [rpe, effort] = useState(String(last?.rpe ?? move.rpe));
-  const [error, fail] = useState('');
   const [editing, edit] = useState<number>();
-  const [notes, showNotes] = useState(!!move.note);
+  const covered = coveredSets(move);
+  const slot = editing ?? covered;
+  const skipped = move.skipped ?? [];
+  const rows = new Map(move.sets.map((s, index) => [planIndex(move, index), s]));
+  const fields = move.steps
+    ? stepFields(move, slot)
+    : [
+        last ? String(last.kg) : '',
+        String(last?.reps ?? parseInt(move.reps, 10)),
+        String(last?.rpe ?? move.rpe ?? ''),
+      ];
+  const [typedKg, weight] = useState<string>();
+  const [typedReps, count] = useState<string>();
+  const [typedRpe, effort] = useState<string>();
+  const kg = typedKg ?? fields[0],
+    reps = typedReps ?? fields[1],
+    rpe = typedRpe ?? fields[2];
+  const fill = () => {
+    weight(undefined);
+    count(undefined);
+    effort(undefined);
+  };
+  const [error, fail] = useState('');
   const selectSet = (i?: number) => {
-    const row = i === undefined ? last : move.sets[i];
+    const row = i === undefined ? last : rows.get(i);
     edit(i);
-    weight(row ? String(row.kg).replace('.', ',') : '');
+    if (move.steps && (!row || i === undefined)) {
+      fill();
+      fail('');
+      return;
+    }
+    weight(row ? String(row.kg) : '');
     count(String(row?.reps ?? parseInt(move.reps, 10)));
-    effort(row ? String(row.rpe ?? '').replace('.', ',') : String(move.rpe));
+    effort(row ? String(row.rpe ?? '') : String(move.rpe ?? ''));
     fail('');
   };
   const update = (changes: Partial<Workout>) => save({ active: { ...w, ...changes } });
@@ -239,26 +418,68 @@ function Exercise({ workout: w }: { workout: Workout }) {
       fail('Upiši kg, ceo broj ponavljanja i RPE od 1 do 10 ili ga ostavi praznim.');
       return;
     }
-    const sets =
-      editing === undefined ? [...move.sets, set] : move.sets.map((row, i) => (i === editing ? set : row));
-    if (
-      update({
-        breakUntil: editing === undefined ? Date.now() + 90000 : w.breakUntil,
-        moves: w.moves.map((m) => (m === move ? { ...m, sets } : m)),
-      })
-    ) {
-      if (editing !== undefined && editing !== sets.length - 1) selectSet();
+    const { move: recorded, index } = recordSet(move, slot, set);
+    const changed = {
+      ...w,
+      breakUntil: editing === undefined ? now + 90000 : w.breakUntil,
+      moves: w.moves.map((m) => (m === move ? recorded : m)),
+    };
+    if (save({ active: changed })) {
+      if (writer.enabled && move.steps) void writer.send(changed, 'set', index);
+      if (move.steps) fill();
+      else if (editing !== undefined && editing !== covered - 1) selectSet();
       edit(undefined);
       fail('');
     }
   };
-  const undo = () =>
-    update({
-      moves: w.moves.map((m) => (m === move ? { ...m, sets: m.sets.slice(0, -1) } : m)),
-      breakUntil: 0,
-    });
-  const reached = move.sets.length >= move.target;
+  const skip = () => {
+    if (editing !== undefined || writer.sending || w.paused !== null || covered >= move.target) return;
+    if (update({ moves: w.moves.map((m) => (m === move ? skipSet(m) : m)) })) {
+      Keyboard.dismiss();
+      fill();
+      fail('');
+    }
+  };
+  const lastSkipped = skipped.includes(covered - 1);
+  const undo = () => {
+    const restored = lastSkipped
+      ? { ...move, skipped: skipped.slice(0, -1) }
+      : { ...move, sets: move.sets.slice(0, -1) };
+    if (
+      update({
+        moves: w.moves.map((m) => (m === move ? restored : m)),
+        breakUntil: lastSkipped ? w.breakUntil : 0,
+      })
+    ) {
+      fill();
+      fail('');
+    }
+  };
+  const target = nextStep(move, slot);
+  const reached = covered >= move.target;
+  const isLast = covered >= move.target - 1 && (editing === undefined || editing === move.target - 1);
+  const firstChoice = slot === 0 && openingLoad(target);
+  const sendToSheet = writer.enabled && !!move.steps;
+  const feedbackKey = 'exercise-' + move.steps?.[0]?.row;
+  const feedbackPending =
+    sendToSheet && reached && !!move.note.trim() && w.sent?.[feedbackKey]?.[0] !== move.note.trim();
   const done = () => open('/finish');
+  const advance = async (action: () => void) => {
+    if (writer.sending) return;
+    if (feedbackPending && !(await writer.send(w, 'exercise'))) return;
+    action();
+  };
+  const goNext = () => {
+    if (next >= w.moves.length) return done();
+    // A feedback request may have refreshed the workout and its receipts.
+    save((current) =>
+      current.active?.id === w.id &&
+      current.active.active === w.active &&
+      current.active.moves[next]?.name === w.moves[next].name
+        ? { active: { ...current.active, active: next } }
+        : undefined,
+    );
+  };
   return (
     <Page
       title={move.name}
@@ -277,15 +498,23 @@ function Exercise({ workout: w }: { workout: Workout }) {
       footer={
         <View style={{ gap: 6 }}>
           {error ? <Notice>{error}</Notice> : null}
-          {w.paused !== null ? (
+          {writer.sending ? (
+            <Cta title="Proveravam upis…" disabled onPress={() => {}} />
+          ) : w.paused !== null ? (
             <Cta title="Nastavi trening" icon="play" onPress={() => save({ active: pause(w, Date.now()) })} />
           ) : editing !== undefined ? (
             <Cta title="Sačuvaj izmenu" icon="checkmark" onPress={submit} />
           ) : reached ? (
             <Cta
-              title={next < w.moves.length ? 'Sledeća vežba' : 'Pregled treninga'}
+              title={
+                feedbackPending
+                  ? 'Upiši belešku i nastavi'
+                  : next < w.moves.length
+                    ? 'Sledeća vežba'
+                    : 'Pregled treninga'
+              }
               icon="chevron-forward"
-              onPress={next < w.moves.length ? () => update({ active: next }) : done}
+              onPress={() => void advance(goNext)}
             />
           ) : (
             <Cta title="Potvrdi seriju" icon="checkmark" onPress={submit} />
@@ -294,6 +523,29 @@ function Exercise({ workout: w }: { workout: Workout }) {
       }
     >
       <SourceRow current />
+      {move.steps ? (
+        <View style={{ gap: 4 }}>
+          <Hint>
+            {writer.enabled
+              ? 'Rezultat ide u „Klijent“, a kilaža i u prazan „Trener → LOAD“.'
+              : 'Rezultat se čuva na telefonu.'}{' '}
+            {writer.status}
+          </Hint>
+          {Platform.OS !== 'web' &&
+          mode === 'personal' &&
+          !writer.enabled &&
+          source?.source.provider === 'Google Sheets' &&
+          source.source.link &&
+          !source.live ? (
+            <Link icon="link" onPress={() => open('/mapping', { id: source.id })}>
+              Podesi upis u tabelu
+            </Link>
+          ) : null}
+          {writer.message ? <Hint>{writer.message}</Hint> : null}
+          {detail?.notes ? <Hint>Trener · {detail.notes}</Hint> : null}
+          {detail?.feedback ? <Hint>Klijent · {detail.feedback}</Hint> : null}
+        </View>
+      ) : null}
       <Card style={dense}>
         <Title
           icon="clipboard-outline"
@@ -309,12 +561,25 @@ function Exercise({ workout: w }: { workout: Workout }) {
         >
           Plan i prethodni rezultat
         </Title>
-        <View style={split}>
-          <Hint>Predlog</Hint>
-          <Label>
-            {move.target} × {move.reps} · RPE {move.rpe}
-          </Label>
-        </View>
+        {move.steps ? (
+          <View style={{ gap: 4 }}>
+            <Hint>
+              {w.planSlot} · {target ? 'Serija ' + (slot + 1) : 'Plan završen'}
+            </Hint>
+            {move.steps.map((step, i) => (
+              <Label key={i} muted={step !== target}>
+                {sourceLine(step)}
+              </Label>
+            ))}
+          </View>
+        ) : (
+          <View style={split}>
+            <Hint>Predlog</Hint>
+            <Label>
+              {move.target} × {move.reps} · RPE {move.rpe}
+            </Label>
+          </View>
+        )}
         <View style={split}>
           <Hint>Prošli put</Hint>
           <Label>
@@ -332,97 +597,160 @@ function Exercise({ workout: w }: { workout: Workout }) {
         <Title
           icon="barbell-outline"
           end={
-            <Badge good={reached}>
+            <Badge good={move.sets.length >= move.target}>
               {move.sets.length} od {move.target}
             </Badge>
           }
         >
           Tvoje serije
         </Title>
-        <View style={styles.row}>
-          {['Serija', 'kg', 'Pon.', 'RPE'].map((t) => (
-            <Label key={t} muted style={{ flex: 1, textAlign: 'center', fontSize: 12 }}>
-              {t}
-            </Label>
-          ))}
-          <View style={{ width: 19 }} />
-        </View>
-        {move.sets.map((s, i) => (
-          <Pressable
-            key={i}
-            accessibilityRole="button"
-            accessibilityState={{ selected: editing === i }}
-            accessibilityLabel={'Izmeni seriju ' + (i + 1) + ', ' + fmt(s.kg) + ' kg × ' + s.reps}
-            onPress={() => selectSet(i === editing ? undefined : i)}
-            style={[
-              styles.row,
-              {
-                minHeight: 44,
-                borderTopWidth: 1,
-                borderColor: colors.border,
-                backgroundColor: editing === i ? colors.focus : 'transparent',
-              },
-            ]}
-          >
-            {[i + 1, fmt(s.kg), s.reps, s.rpe === null ? '–' : fmt(s.rpe)].map((v, j) => (
-              <Label key={j} style={{ flex: 1, textAlign: 'center' }}>
-                {v}
+        {covered > 0 ? (
+          <View style={styles.row}>
+            {['Serija', 'kg', 'Pon.', 'RPE'].map((t) => (
+              <Label key={t} muted style={{ flex: 1, textAlign: 'center', fontSize: 12 }}>
+                {t}
               </Label>
             ))}
-            <Icon name="create-outline" size={19} color={colors.accent} />
-          </Pressable>
-        ))}
+            <View style={{ width: 19 }} />
+          </View>
+        ) : null}
+        {Array.from({ length: covered }, (_, i) => {
+          const s = rows.get(i);
+          if (!s)
+            return (
+              <Pressable
+                key={i}
+                accessibilityRole="button"
+                accessibilityState={{ selected: editing === i }}
+                accessibilityLabel={'Popuni preskočenu seriju ' + (i + 1)}
+                onPress={() => selectSet(i === editing ? undefined : i)}
+                style={[styles.row, { minHeight: 44, borderTopWidth: 1, borderColor: colors.border }]}
+              >
+                <Label muted style={{ flex: 1, textAlign: 'center' }}>
+                  {i + 1}
+                </Label>
+                <Label muted style={{ flex: 3, textAlign: 'center' }}>
+                  Preskočena
+                </Label>
+                <Icon name="add" size={19} color={colors.accent} />
+              </Pressable>
+            );
+          return (
+            <Pressable
+              key={i}
+              accessibilityRole="button"
+              accessibilityState={{ selected: editing === i }}
+              accessibilityLabel={'Izmeni seriju ' + (i + 1) + ', ' + fmt(s.kg) + ' kg × ' + s.reps}
+              onPress={() => selectSet(i === editing ? undefined : i)}
+              style={[
+                styles.row,
+                {
+                  minHeight: 44,
+                  borderTopWidth: 1,
+                  borderColor: colors.border,
+                  backgroundColor: editing === i ? colors.focus : 'transparent',
+                },
+              ]}
+            >
+              {[i + 1, fmt(s.kg), s.reps, s.rpe === null ? '–' : fmt(s.rpe)].map((v, j) => (
+                <Label key={j} style={{ flex: 1, textAlign: 'center' }}>
+                  {v}
+                </Label>
+              ))}
+              <Icon name="create-outline" size={19} color={colors.accent} />
+            </Pressable>
+          );
+        })}
         {editing !== undefined ? (
           <View style={split}>
-            <Hint>Izmena serije {editing + 1}</Hint>
+            <Hint>
+              {skipped.includes(editing) ? 'Popuni seriju ' : 'Izmena serije '}
+              {editing + 1}
+            </Hint>
             <Link onPress={() => selectSet()}>Odustani</Link>
           </View>
         ) : null}
-        <View style={{ flexDirection: 'row', gap: 6 }}>
-          {['Težina u kg', 'Ponavljanja', 'RPE'].map((l, i) => (
-            <View key={l} style={{ flex: 1 }}>
-              <Field
-                label={l}
-                keyboardType="decimal-pad"
-                value={[kg, reps, rpe][i]}
-                maxLength={7}
-                onChangeText={[weight, count, effort][i]}
-                placeholder={i === 0 ? 'kg' : '–'}
-                style={{ textAlign: 'center', padding: 7 }}
-              />
-            </View>
-          ))}
-        </View>
-        {reached && editing === undefined ? (
+        {firstChoice ? <Hint>Raspon ({loadChoice(target)}) · Unesi početnu kilažu.</Hint> : null}
+        {target?.awaitingLoad && editing === undefined ? (
+          <View style={split}>
+            <Hint>Čekam kilažu iz tabele.</Hint>
+            <Link onPress={() => void writer.refresh(true)}>Osveži</Link>
+          </View>
+        ) : null}
+        {!reached || editing !== undefined || !move.steps ? (
+          <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 6 }}>
+            {['Težina u kg', 'Ponavljanja', 'RPE'].map((l, i) => (
+              <View key={l} style={{ flex: 1, minWidth: 0 }}>
+                <Field
+                  label={l}
+                  editable={!writer.sending}
+                  decimalPoint={i !== 1}
+                  keyboardType="number-pad"
+                  value={[kg, reps, rpe][i]}
+                  maxLength={7}
+                  onChangeText={[weight, count, effort][i]}
+                  placeholder={i === 0 ? 'kg' : '–'}
+                  style={{ textAlign: 'center', padding: 7 }}
+                />
+              </View>
+            ))}
+          </View>
+        ) : null}
+        {!reached && editing === undefined && !writer.sending && w.paused === null ? (
+          <Link icon="play-skip-forward-outline" onPress={skip}>
+            Preskoči seriju
+          </Link>
+        ) : null}
+        {reached && editing === undefined && !move.steps ? (
           <Button
             compact
             secondary
             title="Dodaj još jednu seriju"
             icon="add"
-            disabled={w.paused !== null}
+            disabled={w.paused !== null || writer.sending}
             onPress={submit}
           />
         ) : null}
         <View style={split}>
-          <Link icon="create-outline" onPress={() => showNotes(!notes)}>
-            {notes ? 'Sakrij belešku' : 'Beleška'}
-          </Link>
           <Link onPress={() => open('/calc', { session: '1' })} icon="calculator-outline">
             Kalkulator
           </Link>
         </View>
-        {notes ? (
-          <Field
-            label="Komentar za vežbu"
-            multiline
-            maxLength={900}
-            value={move.note}
-            onChangeText={(note) => update({ moves: w.moves.map((m) => (m === move ? { ...m, note } : m)) })}
-          />
+        {isLast ? (
+          <>
+            <Field
+              label="Komentar za vežbu"
+              placeholder="Kako je prošla vežba? (opciono)"
+              editable={!writer.sending}
+              multiline
+              maxLength={900}
+              value={move.note}
+              onChangeText={(note) =>
+                update({ moves: w.moves.map((m) => (m === move ? { ...m, note } : m)) })
+              }
+            />
+            {feedbackPending ? (
+              <Button
+                secondary
+                title="Upiši komentar u Klijent"
+                disabled={!move.note.trim() || writer.sending}
+                onPress={() => void writer.send(w, 'exercise')}
+              />
+            ) : null}
+          </>
         ) : null}
-        {move.sets.length && editing === undefined ? (
+        {sendToSheet && move.sets.length && editing === undefined && !writer.sending ? (
+          <Link onPress={() => void writer.send(w, 'set', move.sets.length - 1)}>
+            Ponovi upis poslednje serije
+          </Link>
+        ) : null}
+        {covered > 0 && editing === undefined && !writer.sending ? (
           <Link icon="arrow-undo-outline" onPress={undo}>
-            Poništi seriju
+            {lastSkipped
+              ? 'Poništi preskakanje'
+              : writer.enabled
+                ? 'Poništi samo na telefonu'
+                : 'Poništi seriju'}
           </Link>
         ) : null}
       </Card>
@@ -441,7 +769,7 @@ function Exercise({ workout: w }: { workout: Workout }) {
         </Title>
       </Card>
       <View style={split}>
-        <Link icon="flag-outline" onPress={done}>
+        <Link icon="flag-outline" onPress={() => void advance(done)}>
           Pregled i završetak
         </Link>
         <Link icon="add" onPress={() => open('/exercises', { live: '1' })}>
@@ -453,13 +781,23 @@ function Exercise({ workout: w }: { workout: Workout }) {
           <Row
             name={m.name}
             first={!i}
-            key={m.name}
+            key={i}
             icon="barbell-outline"
             value={m.sets.length + '/' + m.target}
-            onPress={() => update({ active: i })}
+            detail={m.skipped?.length ? 'Preskočeno ' + m.skipped.length : undefined}
+            onPress={() =>
+              void advance(() =>
+                save((cur) =>
+                  cur.active?.id === w.id && cur.active.moves[i]?.name === m.name
+                    ? { active: { ...cur.active, active: i } }
+                    : undefined,
+                ),
+              )
+            }
           />
         ))}
       </Panel>
+      <ResetButton w={w} writer={writer} />
     </Page>
   );
 }
@@ -479,21 +817,26 @@ export function Finish() {
         <Hint>Izabrani trening nije dostupan u ovom dnevniku.</Hint>
       </Page>
     );
+  const source = w && sourceFor(data, w);
+  if (!id && w && source && w.moves.length && !hasVisibleRows(weekFor(source, w)))
+    return <NoVisibleExercise w={w} />;
   return w ? <FinishView key={w.id} w={w} saved={!!id} /> : <NoSession />;
 }
 function FinishView({ w, saved }: { w: Workout; saved: boolean }) {
   const { data, save } = useTraining();
   const [discard, confirm] = useState(false);
+  const writer = useWriter(w);
   const params = useLocalSearchParams<{ move?: string; set?: string; volume?: string; from?: string }>();
   const fromChart = saved && (params.from === 'progress' || params.from === 'analysis');
   const m = (saved && w.moves[Number(params.move)]) || w.moves[w.active];
-  const focus = fromChart ? m.sets[Number(params.set)] : undefined;
-  const set = focus ?? m.sets.at(-1);
+  const focus = fromChart ? m?.sets[Number(params.set)] : undefined;
+  const set = focus ?? m?.sets.at(-1);
   const progress = (exercise: string) => {
     if (fromChart && exercise === m.name) return back('/' + params.from);
     open('/progress', { exercise, days: '0' });
   };
-  const total = w.moves.reduce((n, e) => n + e.sets.length, 0);
+  const recorded = [...w.moves, ...(w.unlisted ?? [])];
+  const total = recorded.reduce((n, e) => n + e.sets.length, 0);
   const update = (change: Partial<Workout>) => save({ active: { ...w, ...change } });
   const showLog = () => {
     // A finished session must not reappear underneath the log on back navigation.
@@ -508,7 +851,7 @@ function FinishView({ w, saved }: { w: Workout; saved: boolean }) {
     if (
       save({
         active: undefined,
-        history: [{ ...w, minutes: Math.max(1, Math.round(elapsed(w, Date.now()) / 60)) }, ...data.history],
+        history: [finishWorkout(w, Math.max(1, Math.round(elapsed(w, Date.now()) / 60))), ...data.history],
       })
     )
       showLog();
@@ -550,48 +893,56 @@ function FinishView({ w, saved }: { w: Workout; saved: boolean }) {
           onPress={() => open('/sync', saved ? { id: w.id } : {})}
         />
       </Panel>
-      <Card hero>
-        <Title icon="barbell-outline" end={<Badge>Ukupno serija · {total}</Badge>}>
-          {m.name}
-        </Title>
-        {fromChart && params.volume === '1' ? (
-          <>
-            <Metric unit="kg">
-              {fmt(
-                m.sets.reduce((sum, item) => sum + item.kg * item.reps, 0),
-                2,
-              )}
-            </Metric>
-            <Hint>Obim vežbe na ovom treningu · ukupno serija {m.sets.length}</Hint>
-          </>
-        ) : set ? (
-          <>
-            <View style={split}>
-              <Metric unit="kg">{fmt(set.kg, 2)}</Metric>
-              <Badge>RPE {set.rpe === null ? '–' : fmt(set.rpe)}</Badge>
-            </View>
-            <Hint>
-              {focus ? 'Serija ' + (Number(params.set) + 1) : 'Poslednja serija'} · {set.reps} ponavljanja
-            </Hint>
-          </>
-        ) : (
-          <Hint>Za ovu vežbu nema potvrđenih serija.</Hint>
-        )}
-        {!saved ? (
-          <Field
-            label="Komentar za vežbu"
-            multiline
-            value={m.note}
-            onChangeText={(note) => update({ moves: w.moves.map((v) => (v === m ? { ...v, note } : v)) })}
-            maxLength={900}
-            placeholder="Kako je prošla poslednja serija?"
-          />
-        ) : null}
-      </Card>
+      {m ? (
+        <Card hero>
+          <Title icon="barbell-outline" end={<Badge>Ukupno serija · {total}</Badge>}>
+            {m.name}
+          </Title>
+          {fromChart && params.volume === '1' ? (
+            <>
+              <Metric unit="kg">
+                {fmt(
+                  m.sets.reduce((sum, item) => sum + item.kg * item.reps, 0),
+                  2,
+                )}
+              </Metric>
+              <Hint>Obim vežbe na ovom treningu · ukupno serija {m.sets.length}</Hint>
+            </>
+          ) : set ? (
+            <>
+              <View style={split}>
+                <Metric unit="kg">{fmt(set.kg, 2)}</Metric>
+                <Badge>RPE {set.rpe === null ? '–' : fmt(set.rpe)}</Badge>
+              </View>
+              <Hint>
+                {focus ? 'Serija ' + (planIndex(m, Number(params.set)) + 1) : 'Poslednja serija'} · {set.reps}{' '}
+                ponavljanja
+              </Hint>
+            </>
+          ) : (
+            <Hint>Za ovu vežbu nema potvrđenih serija.</Hint>
+          )}
+          {!saved && coveredSets(m) >= m.target ? (
+            <Field
+              label="Komentar za vežbu"
+              multiline
+              value={m.note}
+              onChangeText={(note) => update({ moves: w.moves.map((v) => (v === m ? { ...v, note } : v)) })}
+              maxLength={900}
+              placeholder="Kako je prošla poslednja serija?"
+            />
+          ) : null}
+        </Card>
+      ) : (
+        <Hint>Nema vidljivih vežbi za ovaj dan.</Hint>
+      )}
+      {w.unlisted?.length ? (
+        <Hint>U dnevniku ostaju i tvoji unosi za vežbe koje više nisu u planu.</Hint>
+      ) : null}
       <Panel>
         {w.moves.map((v, i) => (
           <Row
-            key={v.name}
+            key={i}
             name={v.name}
             icon="barbell-outline"
             first={!i}
@@ -599,6 +950,7 @@ function FinishView({ w, saved }: { w: Workout; saved: boolean }) {
               v.sets
                 .map((s) => fmt(s.kg) + ' kg × ' + s.reps + (s.rpe ? ' · RPE ' + fmt(s.rpe) : ''))
                 .join(' / ') || 'Bez serija',
+              v.skipped?.length ? 'Preskočeno ' + v.skipped.length : '',
               v.note,
             ]
               .filter(Boolean)
@@ -629,7 +981,30 @@ function FinishView({ w, saved }: { w: Workout; saved: boolean }) {
             placeholder="Osećaj, tempo ili izmene plana"
           />
         )}
-        <Hint>Čuvaju se potvrđene serije i beleške na ovom uređaju. Tabela se ne menja.</Hint>
+        {!saved && m && writer.enabled ? (
+          <>
+            <Button
+              secondary
+              title="Upiši komentar dana u Klijent"
+              onPress={() => void writer.send(w, 'day')}
+              disabled={!w.note.trim() || writer.sending}
+            />
+            {m.steps && coveredSets(m) >= m.target && m.note.trim() ? (
+              <Button
+                secondary
+                title="Upiši komentar vežbe u Klijent"
+                onPress={() => void writer.send(w, 'exercise')}
+                disabled={writer.sending}
+              />
+            ) : null}
+            <Hint>
+              {writer.message ||
+                'Za upis beleške u tabelu potvrdi je iznad. Završetak čuva dnevnik na telefonu.'}
+            </Hint>
+          </>
+        ) : (
+          <Hint>Potvrđene serije i beleške čuvaju se u dnevniku na ovom uređaju.</Hint>
+        )}
       </Card>
       {discard ? (
         <Card>
@@ -638,6 +1013,7 @@ function FinishView({ w, saved }: { w: Workout; saved: boolean }) {
           <Link onPress={() => confirm(false)}>Nastavi uređivanje</Link>
         </Card>
       ) : null}
+      <ResetButton w={w} writer={writer} fromReview />
       {!saved ? (
         <Link icon="play-outline" onPress={() => back('/session')}>
           Nastavi trening

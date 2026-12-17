@@ -1,3 +1,4 @@
+import { useSupplementLinks } from '../src/notifications/supplements';
 import { TrainingProvider } from '../src/training/TrainingProvider';
 import { MotionProvider, useReducedMotion } from '../src/theme/motion';
 import { Atmosphere } from '../src/components/Atmosphere';
@@ -41,6 +42,7 @@ function RootNavigator() {
   const { colors, dark, ready, error, reload, personal } = useApp();
   const { session } = useAI();
   const locked = personal.ai.ownerId && personal.ai.ownerId !== session?.user.id;
+  useSupplementLinks(ready && !locked && personal.mode==='personal');
   return (
     <ThemeProvider
       value={{

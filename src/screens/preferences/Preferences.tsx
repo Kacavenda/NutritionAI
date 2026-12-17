@@ -50,6 +50,7 @@ function PersonalProfile() {
       >
         <Field
           label={fields[key]}
+          decimalPoint={key.endsWith('_kg')}
           keyboardType="decimal-pad"
           maxLength={8}
           value={numbers[key] ?? String(p[key] ?? '')}
@@ -177,7 +178,7 @@ export function Notifications() {
               name={training.active ? 'Trening u toku' : 'Poslednji trening'}
               icon="barbell-outline"
               detail={active.name + ' · ' + dateText(active.day)}
-              onPress={() => training.active ? open('/session') : open('/finish', { id: active.id })}
+              onPress={() => (training.active ? open('/session') : open('/finish', { id: active.id }))}
             />
           ) : null}
           {latest ? (

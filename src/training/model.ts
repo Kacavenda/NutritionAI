@@ -1,3 +1,4 @@
+import type { Routine } from '../domain/supplements';
 import { localDate, shiftDay, weekDates } from '../domain/summary';
 
 export function planDate(day?: string) {
@@ -8,20 +9,97 @@ export function planDate(day?: string) {
     : localDate();
 }
 export type SetLog = { kg: number; reps: number; rpe: number | null };
-export type Move = { name: string; target: number; reps: string; rpe: number; sets: SetLog[]; note: string };
-export type Source = { name: string; provider: 'Google Sheets' | 'Excel'; link: string };
+export type Prescription = {
+  count: number;
+  reps: string;
+  load?: string;
+  awaitingLoad?: boolean;
+  effort?: string;
+  tempo?: string;
+  range?: string;
+  rangeInKg?: boolean;
+  video?: string;
+  previous?: string;
+  row?: number;
+  feedback?: string;
+  cellNote?: string;
+  client?: { count?: string; reps?: string; load?: string; effort?: string };
+  destination?: { header: number; exerciseRow: number; sheet: string };
+};
+export type PlannedMove = { name: string; steps: Prescription[]; results: SetLog[]; note?: string };
+export type DayInfo = { dayNo?: string; notes?: string; feedback?: string; feedbackRow?: number };
+export type BlockWeek = {
+  name: string;
+  sheet?: string;
+  visibleRowsOnly?: true;
+  info?: Record<number, DayInfo>;
+  days: Record<number, PlannedMove[]>;
+  numbered?: boolean;
+};
+export type Block = {
+  id: string;
+  source: Source;
+  weeks: BlockWeek[];
+  readAt: number;
+  live?: boolean;
+  grant?: string;
+  week?: number;
+};
+export type Move = {
+  name: string;
+  target: number;
+  reps: string;
+  rpe: number | null;
+  steps?: Prescription[];
+  sets: SetLog[];
+  // Sorted zero-based plan slots. Never insert placeholders into performance data.
+  skipped?: number[];
+  note: string;
+};
+export function coveredSets(move: Move) {
+  return move.sets.length + (move.skipped?.length ?? 0);
+}
+
+// Map a compact result index back to the original slot, including skipped sets.
+export function planIndex(move: Move, index: number) {
+  for (const slot of move.skipped ?? []) {
+    if (slot > index) break;
+    index++;
+  }
+  return index;
+}
+
+export function skipSet(move: Move): Move {
+  const index = coveredSets(move);
+  return index >= move.target ? move : { ...move, skipped: [...(move.skipped ?? []), index] };
+}
+
+export function recordSet(move: Move, slot: number, set: SetLog) {
+  const skipped = move.skipped ?? [];
+  const index = slot - skipped.filter((s) => s < slot).length;
+  const sets = move.sets.slice();
+  sets.splice(index, skipped.includes(slot) ? 0 : 1, set);
+  return { move: { ...move, sets, skipped: skipped.filter((s) => s !== slot) }, index };
+}
+
+export type Source = { name: string; provider: 'Google Sheets' | 'Excel'; link: string; blockId?: string };
 export type Workout = {
   id: string;
   day: string;
   name: string;
   source: string;
   sourceRef?: Source;
+  planSlot?: string;
+  initialMoves?: number;
+  sent?: Record<string, (string | number | null)[]>;
+  origin?: { sheet: string; week: string; day: number; fileKey: string };
   started: number;
   paused: number | null;
   breakUntil: number;
   elapsedPause: number;
   minutes?: number;
   moves: Move[];
+  unlisted?: Move[];
   active: number;
   note: string;
 };
@@ -37,11 +115,13 @@ export function startWorkout(
     day,
     name: planName(moves.map((move) => move.name)),
     source: source?.name ?? 'Moj plan',
-    sourceRef: source,
+    // A block ID is enough to preserve the origin without copying private links into each workout.
+    sourceRef: source?.blockId ? { ...source, link: '' } : source,
     started,
     paused: null,
     breakUntil: 0,
     elapsedPause: 0,
+    initialMoves: moves.length,
     moves,
     active: 0,
     note: '',
@@ -51,14 +131,17 @@ export type Schedule = Record<string, string[]>;
 export type Ratings = { scores: number[]; note: string };
 export type Training = {
   plan: Schedule;
+  blocks: Block[];
   source?: Source;
   draft?: Source;
   active?: Workout;
+  held?: Workout[];
   history: Workout[];
   custom: string[];
   weeks: Record<string, Ratings>;
   notices: { updates: boolean; alerts: boolean; water: boolean };
   favorites: string[];
+  supplements?: Routine[];
   notes: Record<string, string>;
 };
 export const examplePlan: Schedule = {
@@ -133,6 +216,25 @@ export function pause(w: Workout, now: number): Workout {
         breakUntil: w.breakUntil + now - w.paused,
       };
 }
+export function hasWorkoutData(workout: Workout) {
+  return !!(
+    workout.note.trim() ||
+    Object.keys(workout.sent ?? {}).length ||
+    [...workout.moves, ...(workout.unlisted ?? [])].some((m) => coveredSets(m) || m.note.trim())
+  );
+}
+
+// A saved session keeps its original source, elapsed time, notes and client write receipts.
+export function switchWorkout(data: Training, target: Workout, now = Date.now()): Partial<Training> {
+  const current = data.active;
+  if (current?.id === target.id) return { active: target };
+  const held = (data.held ?? []).filter((item) => item.id !== target.id && item.id !== current?.id);
+  if (current && (current.moves.length || hasWorkoutData(current))) {
+    held.unshift(current.paused === null ? pause(current, now) : current);
+  }
+  return { active: target.paused === null ? target : pause(target, now), held };
+}
+
 export const metrics = ['Težina', 'Obim', '1RM', 'Pon.'];
 export const periods = [7, 30, 90, 0] as const;
 export type Comparison = { reps?: number; kg?: number };
@@ -206,24 +308,11 @@ export function previousMove(history: Workout[], current: Workout, name: string)
     if (move) return move;
   }
 }
-export function safeSource(link: string, provider: Source['provider']) {
-  try {
-    const u = new URL(link.trim());
-    if (u.protocol !== 'https:' || u.username || u.password) return false;
-    if (provider === 'Google Sheets')
-      return u.hostname === 'docs.google.com' && /^\/spreadsheets\/d\/[a-zA-Z0-9_-]+/.test(u.pathname);
-    return (
-      /(^|\.)(?:1drv\.ms|sharepoint\.com|onedrive\.live\.com|office\.com|officeapps\.live\.com|excel\.cloud\.microsoft)$/.test(
-        u.hostname,
-      ) || /\.xlsx?$/i.test(u.pathname)
-    );
-  } catch {
-    return false;
-  }
-}
+export { safeSource } from './source';
 export function freshTraining(demo: boolean, today: string): Training {
   const state: Training = {
     plan: {},
+    blocks: [],
     history: [],
     custom: [],
     weeks: {},

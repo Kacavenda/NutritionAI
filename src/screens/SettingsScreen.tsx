@@ -25,10 +25,10 @@ export default function SettingsScreen() {
           to="/goals"
         />
         <Row
-          name="Tabela treninga"
+          name="Blokovi treninga"
           detail={training.source?.name ?? 'Izaberi plan'}
           icon="grid-outline"
-          to="/file"
+          to="/blocks"
         />
       </Panel>
       <Card style={{ gap: 12 }}>

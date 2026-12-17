@@ -40,16 +40,6 @@ export default function Confirm() {
           fat: scale(row.fat_g),
         });
       const next = buildEntry(draft, row.id, new Date(), row);
-      if (row.ai_metadata)
-        next.ai_metadata = {
-          ...row.ai_metadata,
-          ...Object.fromEntries(
-            (['potassium_mg', 'magnesium_mg', 'sodium_mg'] as const).map((k) => [
-              k,
-              row.ai_metadata![k] === null ? null : Number(scale(row.ai_metadata![k])),
-            ]),
-          ),
-        };
       await saveEntry(next, randomUUID(), row.local_revision);
       back('/nutrition');
     } catch (e) {

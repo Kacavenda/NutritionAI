@@ -6,13 +6,13 @@ import { localDate, morningSummary } from '../../domain/summary';
 import { decimal, validDay } from '../../domain/journal';
 import { Field, Choice, ModeNotice } from '../../components/JournalControls';
 import { Card, Notice } from '../../components/ui';
-import { Page, Avatar, Amount, Hint, Metric, Cta, Title, back, fmt } from '../../components/JournalUI';
+import { Page, Avatar, Amount, Hint, Metric, Cta, Title, back } from '../../components/JournalUI';
 export default function Measure() {
   const { mode, data, busy, applyAI } = useApp();
   const [id] = useState(() => randomUUID());
   const [date, setDate] = useState(localDate());
   const [value, change] = useState(() =>
-    String(morningSummary(data.weights, localDate()).latest?.weight_kg ?? '').replace('.', ','),
+    String(morningSummary(data.weights, localDate()).latest?.weight_kg ?? ''),
   );
   const [period, pick] = useState<'morning' | 'night' | ''>('');
   const [err, fail] = useState('');
@@ -52,9 +52,16 @@ export default function Measure() {
       <Card hero>
         <View style={{ gap: 12, alignItems: 'center', paddingVertical: 12 }}>
           <Avatar icon="scale-outline" />
-          <Metric unit="kg">{kg > 0 && Number.isFinite(kg) ? fmt(kg, 2) : '–'}</Metric>
+          <Metric unit="kg">{kg > 0 && Number.isFinite(kg) ? String(kg) : '–'}</Metric>
         </View>
-        <Amount label="Težina u kilogramima" value={value} change={change} step={0.1} max={499.9} />
+        <Amount
+          decimalPoint
+          label="Težina u kilogramima"
+          value={value}
+          change={change}
+          step={0.1}
+          max={499.9}
+        />
       </Card>
       <Card>
         <Title icon="time-outline">Doba dana</Title>

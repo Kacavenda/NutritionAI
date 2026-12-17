@@ -2,20 +2,21 @@ import { feedback, useTransition } from '../theme/motion';
 import { radius, typography } from '../theme/tokens';
 
 import React, { useState } from 'react';
-import { Animated, Pressable, TextInput, View, type TextInputProps } from 'react-native';
+import { Animated, Pressable, View, type TextInputProps } from 'react-native';
+import { PointInput } from './PointInput';
 import { router } from 'expo-router';
 import { useApp } from '../state/AppProvider';
 import { type IconName, Button, Card, Icon, DemoNote, IconButton, Label, styles } from './ui';
 import { localDate, shiftDay } from '../domain/summary';
 import { validDay } from '../domain/journal';
 
-export function Field({ label, ...props }: TextInputProps & { label: string }) {
+export function Field({ label, ...props }: TextInputProps & { label: string; decimalPoint?: boolean }) {
   const { colors, busy } = useApp();
   const [focused, setFocused] = useState(false);
   return (
     <View style={{ gap: 7, flexGrow: 1, minWidth: 0 }}>
       <Label style={[typography.caption, { color: focused ? colors.accent : colors.text }]}>{label}</Label>
-      <TextInput
+      <PointInput
         {...props}
         editable={!busy && props.editable !== false}
         accessibilityLabel={label}
@@ -112,7 +113,11 @@ export function Choice<T extends string>({
           }}
         >
           {option.icon ? (
-            <Icon name={option.icon} color={value === option.value ? colors.accent : colors.muted} size={21} />
+            <Icon
+              name={option.icon}
+              color={value === option.value ? colors.accent : colors.muted}
+              size={21}
+            />
           ) : null}
           <Label
             style={[

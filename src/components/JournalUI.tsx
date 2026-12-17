@@ -1,8 +1,9 @@
 import React from 'react';
-import { Pressable, View, TextInput, StyleSheet, type ViewStyle, type StyleProp } from 'react-native';
+import { Pressable, View, StyleSheet, type ViewStyle, type StyleProp } from 'react-native';
 import { router, type Href } from 'expo-router';
 import { useApp } from '../state/AppProvider';
 import { BackLink, Button, Card, Icon, Label, PageHeading, Screen, styles, type IconName } from './ui';
+import { PointInput } from './PointInput';
 import { Choice } from './JournalControls';
 import { localDate } from '../domain/summary';
 import { validDay } from '../domain/journal';
@@ -86,7 +87,8 @@ export function Badge({
   children,
   good = false,
   icon,
-}: React.PropsWithChildren<{ good?: boolean; icon?: IconName }>) {
+  singleLine = false,
+}: React.PropsWithChildren<{ good?: boolean; icon?: IconName; singleLine?: boolean }>) {
   const { colors } = useApp();
   const color = good ? colors.positive : colors.accent;
   return (
@@ -99,11 +101,15 @@ export function Badge({
         paddingVertical: 6,
         paddingHorizontal: 10,
         borderRadius: 24,
-        maxWidth: '60%',
+        maxWidth: singleLine ? undefined : '60%',
+        flexShrink: singleLine ? 0 : undefined,
       }}
     >
       {icon ? <Icon size={14} name={icon} color={color} /> : null}
-      <Label style={{ color, fontSize: 12, lineHeight: 16, fontWeight: '600', flexShrink: 1 }}>
+      <Label
+        numberOfLines={singleLine ? 1 : undefined}
+        style={{ color, fontSize: 12, lineHeight: 16, fontWeight: '600', flexShrink: singleLine ? 0 : 1 }}
+      >
         {children}
       </Label>
     </View>
@@ -177,7 +183,9 @@ export function Row({
         {detail ? <Hint>{detail}</Hint> : null}
       </View>
       {value ? (
-        <Label style={{ fontWeight: '600', fontSize: 14, maxWidth: '44%', textAlign: 'right' }}>{value}</Label>
+        <Label style={{ fontWeight: '600', fontSize: 14, maxWidth: '44%', textAlign: 'right' }}>
+          {value}
+        </Label>
       ) : null}
       {tail ?? (press ? <Icon name="chevron-forward" size={16} /> : null)}
     </View>
@@ -246,6 +254,7 @@ export function Amount({
   value,
   change,
   step = 1,
+  decimalPoint = false,
   min = 0,
   max = 99999,
 }: {
@@ -253,6 +262,7 @@ export function Amount({
   value: string;
   change: (v: string) => void;
   step?: number;
+  decimalPoint?: boolean;
   min?: number;
   max?: number;
 }) {
@@ -270,7 +280,7 @@ export function Amount({
               max,
               Math.max(min, Math.round(((Number.isFinite(old) ? old : 0) + inc * step) * 100) / 100),
             ),
-          ).replace('.', ','),
+          ).replace('.', decimalPoint ? '.' : ','),
         );
       }}
     >
@@ -280,7 +290,8 @@ export function Amount({
   return (
     <View style={[styles.row, { borderRadius: 19, backgroundColor: colors.subtle, padding: 5 }]}>
       {btn(-1)}
-      <TextInput
+      <PointInput
+        decimalPoint={decimalPoint}
         accessibilityLabel={label}
         selectTextOnFocus
         maxLength={10}

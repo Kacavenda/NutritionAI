@@ -29,6 +29,9 @@ import { dailySummary, localDate, number } from '../domain/summary';
 import { buildEntry, draftFor, type JournalEntry } from '../domain/journal';
 import { useTraining } from '../training/TrainingProvider';
 import { Macros } from './diary/Stats';
+import { reminderDetail } from '../domain/supplements';
+import { microDiary } from '../domain/micronutrients';
+import { favoritesFor, microText } from '../domain/nutrientNames';
 
 export default function JournalScreen({ hydration = false }: { hydration?: boolean }) {
   const { date, origin } = useLocalSearchParams<{ date?: string; origin?: string }>();
@@ -38,8 +41,17 @@ export default function JournalScreen({ hydration = false }: { hydration?: boole
   }, []);
   const day = dayOrToday(date);
   const setDay = (value: string) => router.setParams({ date: value });
-  const { data, mode, goals, colors, saveEntry, busy } = useApp();
+  const { data, entries, mode, goals, colors, saveEntry, busy } = useApp();
   const { data: local } = useTraining();
+  const highlights = React.useMemo(() => {
+    const totals = microDiary(mode === 'personal' ? entries : [], day);
+    return favoritesFor(local.favorites)
+      .map((name) => {
+        const { amount, available, count } = totals(name);
+        return amount === null ? name : name + ' ' + microText(name, amount) + (available < count ? '*' : '');
+      })
+      .join(' · ');
+  }, [entries, mode, day, local.favorites]);
   const [quantity, pick] = useState(0);
   const [notice, notify] = useState('');
   const [error, fail] = useState('');
@@ -288,8 +300,18 @@ export default function JournalScreen({ hydration = false }: { hydration?: boole
           <Row
             icon="leaf-outline"
             name="Vitamini i minerali"
-            detail={local.favorites.join(' · ') || 'Izaberi do tri'}
+            detail={
+              highlights
+                ? highlights + (highlights.includes('*') ? '\n* Delimičan zbir' : '')
+                : 'Izaberi do tri'
+            }
             onPress={() => open('/micros', { date: day })}
+          />
+          <Row
+            icon="medkit-outline"
+            name="Suplementi"
+            detail={reminderDetail(local.supplements ?? [], localDate())}
+            to="/supplements"
           />
           <Row icon="analytics-outline" name="Statistika" detail="7 i 30 dana" onPress={stats} />
         </Panel>

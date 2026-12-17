@@ -4,6 +4,7 @@ import { foods, findFoods } from '../../src/catalog/foods';
 import { demoSnapshot, DEMO_GOALS } from '../../src/domain/demo';
 import { shiftDay } from '../../src/domain/summary';
 import { buildEntry, draftFor } from '../../src/domain/journal';
+import { samplePlan } from '../blockFixture';
 import { randomUUID } from 'node:crypto';
 
 const day = '2026-10-14',
@@ -44,6 +45,7 @@ test('food lookup, quantity confirmation and weight history on a small phone', a
   await p.goto('/weight');
   await button(p, 'Dodaj merenje').click();
   await field(p, 'Težina u kilogramima').fill('82,5');
+  await expect(field(p, 'Težina u kilogramima')).toHaveValue('82.5');
   await button(p, 'Jutro').click();
   await button(p, 'Sačuvaj merenje').click();
   await expect(p).toHaveURL(/\/weight(?:\?|$)/);
@@ -74,7 +76,7 @@ test('plan, exercise, resume, finish, progress and demo isolation', async ({ pag
   await button(p, 'High bar čučanj').click();
   await expect(p.getByText('Lagana serija')).toBeVisible();
   await button(p, 'Prikaži napredak').click();
-  await expect(p.getByText('87,5', { exact: true }).filter({ visible: true })).toBeVisible();
+  await expect(p.getByText('87.5', { exact: true }).filter({ visible: true })).toBeVisible();
   await p.goto('/settings');
   await button(p, 'Demo prikaz').click();
   await p.goto('/log');
@@ -98,23 +100,41 @@ test('legacy training links preserve dates and allow returning to progress', asy
   await expect(page.getByRole('tab', { name: 'Napredak', selected: true })).toBeVisible();
 });
 
-test('plan link stays local and is only selected after confirmation', async ({ page: p }) => {
+test('read the spreadsheet only after tapping import and select only after confirmation', async ({
+  page: p,
+}) => {
+  const requests: string[] = [];
+  await p.route('https://docs.google.com/**', (r) => {
+    requests.push(r.request().method() + ' ' + r.request().url());
+    return r.fulfill({
+      body: Buffer.from(samplePlan()),
+      contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    });
+  });
   await p.goto('/nutrition');
   await button(p, 'Otvori moj dnevnik').click();
   await p.goto('/settings');
-  await button(p, 'Tabela treninga').click();
-  await field(p, 'Naziv plana').fill('Probni plan');
+  await button(p, 'Blokovi treninga').click();
+  await button(p, 'Dodaj blok').click();
+  await field(p, 'Naziv bloka').fill('Probni plan');
   await field(p, 'Link tabele').fill('https://docs.google.com/spreadsheets/d/primer/edit');
-  await button(p, 'Proveri link i pregledaj plan').click();
-  await expect(button(p, 'Izaberi ovu tabelu')).toBeVisible();
+  expect(requests).toEqual([]);
+  await button(p, 'Učitaj preko linka').click();
+  await expect(button(p, 'Sačuvaj i otvori plan')).toBeVisible();
   const source = () =>
-    p.evaluate(() => JSON.parse(localStorage.getItem('nutritionai-training-v1-personal')!).source);
+    p.evaluate(() => JSON.parse(localStorage.getItem('nutritionai-training-v1-personal') ?? '{}').source);
   expect(await source()).toBeUndefined();
-  await button(p, 'Izaberi ovu tabelu').click();
+  await button(p, 'Sačuvaj i otvori plan').click();
   await expect(button(p, 'Probni plan')).toBeVisible();
   await p.reload();
   expect((await source()).name).toBe('Probni plan');
   await expect(button(p, 'Probni plan')).toBeVisible();
+  expect(requests).toEqual([
+    expect.stringMatching(
+      /^GET https:\/\/docs\.google\.com\/spreadsheets\/d\/primer\/export\?format=xlsx&_=\d+$/,
+    ),
+  ]);
+  expect((await source()).link).toBe('https://docs.google.com/spreadsheets/d/primer/edit');
 });
 function fixtures() {
   const training = freshTraining(true, day);
@@ -202,7 +222,13 @@ function fixtures() {
   ];
   return {
     training,
-    diary: { entries, mode: 'personal', operations: [], goals: DEMO_GOALS, weights: demoSnapshot(day).weights },
+    diary: {
+      entries,
+      mode: 'personal',
+      operations: [],
+      goals: DEMO_GOALS,
+      weights: demoSnapshot(day).weights,
+    },
     id: row.id,
   };
 }
@@ -295,7 +321,9 @@ for (const theme of ['light', 'dark'] as const)
         await page.setViewportSize({ width: 320, height: 640 });
         await page.evaluate(
           () =>
-            new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
+            new Promise<void>((resolve) =>
+              requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+            ),
         );
         await expect
           .poll(() => page.evaluate(() => document.documentElement.scrollWidth))

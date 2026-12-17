@@ -1,5 +1,6 @@
 import React, { useRef, useState } from 'react';
 import { View } from 'react-native';
+import { MicroPreview } from '../components/MicroPreview';
 import { Portion } from './diary/Food';
 import { Link, open } from '../components/JournalUI';
 import { foods, findFoods, amountFor, basisText, byPiece, catalogDraft, isWholeItem, sourceLabel } from '../catalog/foods';
@@ -101,23 +102,6 @@ function EditEntry({ beverage, manual }: { beverage: boolean; manual: boolean })
                 dirty: 1,
               }
             : buildEntry(draft, id, now, original);
-        if (
-          !deleted &&
-          original?.ai_metadata &&
-          original.title === entry.title &&
-          original.unit === entry.unit &&
-          original.source === entry.source
-        ) {
-          const ratio = entry.quantity / original.quantity;
-          const scale = (mg: number | null) => (mg === null ? null : Math.round(mg * ratio * 1000) / 1000);
-          const meta = original.ai_metadata;
-          entry.ai_metadata = {
-            ...meta,
-            potassium_mg: scale(meta.potassium_mg),
-            sodium_mg: scale(meta.sodium_mg),
-            magnesium_mg: scale(meta.magnesium_mg),
-          };
-        }
         pending.current = { entry, operationId: randomUUID(), deleted };
       }
       await saveEntry(pending.current.entry, pending.current.operationId, original?.local_revision ?? 0);
@@ -402,6 +386,7 @@ function EditEntry({ beverage, manual }: { beverage: boolean; manual: boolean })
           </Label>
         </Card>
       ) : null}
+      {preview ? <MicroPreview intake={preview} /> : null}
       {original ? (
         <View style={{ gap: 12 }}>
           <Button

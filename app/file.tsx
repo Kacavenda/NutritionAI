@@ -1,1 +1,1 @@
-export { FilePicker as default } from '../src/screens/training/Connection';
+export { FilePicker as default } from '../src/screens/training/Blocks';

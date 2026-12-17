@@ -91,6 +91,17 @@ export function buildEntry(draft: EntryDraft, id: string, now = new Date(), prev
     confirmed_intake: 1, deleted_at: null, created_at: previous?.created_at ?? timestamp, updated_at: timestamp,
     local_revision: (previous?.local_revision ?? 0) + 1, server_revision: previous?.server_revision ?? null, dirty: 1,
   };
+  // The saved label contains totals for the original quantity. Keep the
+  // preview, both quantity editors and persisted data on the same basis.
+  if (previous?.ai_metadata && previous.title === entry.title && previous.unit === entry.unit &&
+      previous.item_kind === entry.item_kind && previous.source === entry.source) {
+    const meta = previous.ai_metadata;
+    const adjust = (v: number | null) => v === null ? null : Math.round(v * quantity / previous.quantity * 1000) / 1000;
+    entry.ai_metadata = {
+      ...meta, potassium_mg: adjust(meta.potassium_mg), sodium_mg: adjust(meta.sodium_mg),
+      magnesium_mg: adjust(meta.magnesium_mg),
+    };
+  }
   validateEntry(entry);
   return entry;
 }

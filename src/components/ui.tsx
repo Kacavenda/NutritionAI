@@ -17,6 +17,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useApp } from '../state/AppProvider';
 import { AIOrb } from './AIOrb';
+import { PointKeyboardScope } from './PointInput';
 
 import { Icon, Label, type IconName } from './atoms';
 export { Icon, Label, type IconName } from './atoms';
@@ -84,44 +85,46 @@ export function Screen({
         enabled={keyboard}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
-        <Animated.ScrollView
-          testID="screen-scroll"
-          keyboardShouldPersistTaps="handled"
-          keyboardDismissMode="on-drag"
-          style={{
-            flex: 1,
-            minHeight: 0,
-            opacity: entry.interpolate({ inputRange: [0, 1], outputRange: [0.75, 1] }),
-            transform: [{ translateY: entry.interpolate({ inputRange: [0, 1], outputRange: [6, 0] }) }],
-          }}
-          contentContainerStyle={[styles.page, contentStyle]}
-          contentInsetAdjustmentBehavior="never"
-          automaticallyAdjustContentInsets={false}
-          showsVerticalScrollIndicator={false}
-        >
-          {error ? <Notice>{error}</Notice> : null}
-          {children}
-        </Animated.ScrollView>
-        {/* The tab bar owns the bottom safe inset. This sibling reserves its own height,
-        so the scroll viewport ends above the action instead of beneath an overlay. */}
-        <View
-          testID="screen-footer"
-          style={{
-            flexShrink: 0,
-            width: '100%',
-            maxWidth: 540,
-            alignSelf: 'center',
-            paddingHorizontal: 20,
-            paddingTop: 6,
-            paddingBottom: 10,
-            flexDirection: 'row',
-            alignItems: 'center',
-            gap: 10,
-          }}
-        >
-          <View style={{ flex: 1, minWidth: 0 }}>{footer}</View>
-          <AIOrb />
-        </View>
+        <PointKeyboardScope>
+          <Animated.ScrollView
+            testID="screen-scroll"
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="on-drag"
+            style={{
+              flex: 1,
+              minHeight: 0,
+              opacity: entry.interpolate({ inputRange: [0, 1], outputRange: [0.75, 1] }),
+              transform: [{ translateY: entry.interpolate({ inputRange: [0, 1], outputRange: [6, 0] }) }],
+            }}
+            contentContainerStyle={[styles.page, contentStyle]}
+            contentInsetAdjustmentBehavior="never"
+            automaticallyAdjustContentInsets={false}
+            showsVerticalScrollIndicator={false}
+          >
+            {error ? <Notice>{error}</Notice> : null}
+            {children}
+          </Animated.ScrollView>
+          {/* The tab bar owns the bottom safe inset. This sibling reserves its own height,
+          so the scroll viewport ends above the action instead of beneath an overlay. */}
+          <View
+            testID="screen-footer"
+            style={{
+              flexShrink: 0,
+              width: '100%',
+              maxWidth: 540,
+              alignSelf: 'center',
+              paddingHorizontal: 20,
+              paddingTop: 6,
+              paddingBottom: 10,
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: 10,
+            }}
+          >
+            <View style={{ flex: 1, minWidth: 0 }}>{footer}</View>
+            <AIOrb />
+          </View>
+        </PointKeyboardScope>
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
