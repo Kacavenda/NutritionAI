@@ -88,7 +88,11 @@ function Week({ dates, day, select }: { dates: string[]; day: string; select: (d
                   width: 4,
                   height: 4,
                   borderRadius: 4,
-                  backgroundColor: data.plan[i]?.length ? (active ? colors.white : colors.blue) : 'transparent',
+                  backgroundColor: data.plan[i]?.length
+                    ? active
+                      ? colors.white
+                      : colors.blue
+                    : 'transparent',
                 }}
               />
             </LinearGradient>
@@ -98,13 +102,7 @@ function Week({ dates, day, select }: { dates: string[]; day: string; select: (d
     </View>
   );
 }
-export function Plan({
-  detail = false,
-  standalone = false,
-}: {
-  detail?: boolean;
-  standalone?: boolean;
-}) {
+export function Plan({ detail = false, standalone = false }: { detail?: boolean; standalone?: boolean }) {
   const { colors, mode } = useApp();
   const { data, save } = useTraining();
   const params = useLocalSearchParams<{ date?: string }>();
@@ -127,6 +125,7 @@ export function Plan({
   };
   const chooseWeight = () => router.navigate({ pathname: '/weight', params: { view: 'weight' } });
   const preview = () => open('/day', { date: day });
+  const period = week[6] < today ? { days: '7', end: week[6] } : undefined;
   const dayTitle = (today === day ? 'Danas · ' : '') + dateText(day);
   const weekly = plan.flatMap((list) => list.map(moveFor));
   const summary = [
@@ -193,7 +192,7 @@ export function Plan({
                 icon="barbell-outline"
                 detail={'RPE ' + m.rpe + ' · predlog'}
                 value={m.target + ' × ' + m.reps}
-                onPress={() => open('/progress', { exercise: m.name })}
+                onPress={() => open('/progress', { exercise: m.name, ...period })}
               />
             ))}
             {!names.length ? (
@@ -218,7 +217,10 @@ export function Plan({
           />
           <SourceRow />
           <Card hero style={dense}>
-            <Title icon="calendar-outline" end={<Link to="/log">Dnevnik</Link>}>
+            <Title
+              icon="calendar-outline"
+              end={<Link onPress={() => open('/log', { date: day })}>Dnevnik</Link>}
+            >
               Plan za nedelju
             </Title>
             {days}
@@ -247,7 +249,10 @@ export function Plan({
             </View>
           </Card>
           <Card style={dense}>
-            <Title icon="bar-chart-outline" end={<Link to="/progress">Napredak</Link>}>
+            <Title
+              icon="bar-chart-outline"
+              end={<Link onPress={() => open('/progress', period)}>Napredak</Link>}
+            >
               {hasMainLifts ? 'Glavne vežbe' : 'Planirane serije'}
             </Title>
             {weekly.length ? (
@@ -272,10 +277,12 @@ export function Plan({
             )}
           </Card>
           <View style={split}>
-            <Link icon="bed-outline" to="/recovery">
-              Nedeljni pregled
-            </Link>
-            <Link icon="pulse" to="/analysis">
+            {week[0] <= today ? (
+              <Link icon="bed-outline" onPress={() => open('/recovery', { date: week[0] })}>
+                Nedeljni pregled
+              </Link>
+            ) : null}
+            <Link icon="pulse" onPress={() => open('/analysis', period)}>
               AI analiza
             </Link>
           </View>
@@ -287,6 +294,11 @@ export function Plan({
               Sledeća nedelja
             </Link>
           </View>
+          {day !== today ? (
+            <Link icon="today-outline" onPress={() => choose(today)}>
+              Vrati se na danas
+            </Link>
+          ) : null}
           <Button
             compact
             secondary

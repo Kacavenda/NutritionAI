@@ -6,7 +6,15 @@ import { fold } from '../../catalog/foods';
 import { weekDates } from '../../domain/summary';
 import { useApp } from '../../state/AppProvider';
 import { useTraining } from '../../training/TrainingProvider';
-import { elapsed, planDate, moveFor, parseSet, pause, type Workout } from '../../training/model';
+import {
+  elapsed,
+  planDate,
+  moveFor,
+  parseSet,
+  pause,
+  previousMove,
+  type Workout,
+} from '../../training/model';
 import { Card, Label, Button, Icon, IconButton, Notice, styles } from '../../components/ui';
 import { Field } from '../../components/JournalControls';
 import {
@@ -41,6 +49,7 @@ export function Exercises() {
   const [group, change] = useState(0);
   const [limit, more] = useState(15);
   const [custom, setCustom] = useState(data.custom);
+  if (live && !active) return <NoSession />;
   const groups = ['Sve', 'Noge', 'Leđa', 'Grudi', 'Ruke', 'Ramena'];
   const items = [...custom.map((name) => [name, 'Moje']), ...exercises].filter(
     ([name, g]) => fold(name).includes(fold(query)) && (!group || g === groups[group]),
@@ -146,7 +155,9 @@ export function Exercises() {
             onPress={taken.includes(name) ? undefined : () => toggle(name)}
             tail={
               <Icon
-                name={chosen.includes(name) || taken.includes(name) ? 'checkmark-circle' : 'add-circle-outline'}
+                name={
+                  chosen.includes(name) || taken.includes(name) ? 'checkmark-circle' : 'add-circle-outline'
+                }
                 color={taken.includes(name) ? colors.muted : colors.accent}
               />
             }
@@ -181,11 +192,7 @@ function NoSession() {
       tag="Moj plan"
       fallback="/training"
       footer={
-        <Cta
-          title="Otvori plan"
-          icon="calendar-outline"
-          onPress={() => router.navigate('/training')}
-        />
+        <Cta title="Otvori plan" icon="calendar-outline" onPress={() => router.navigate('/training')} />
       }
     >
       <Card hero>
@@ -204,12 +211,25 @@ function Exercise({ workout: w }: { workout: Workout }) {
     return () => clearInterval(timer);
   }, []);
   const move = w.moves[w.active];
-  const previous = data.history.flatMap((t) => t.moves).find((m) => m.name === move.name && m.sets.length);
+  const previous = React.useMemo(
+    () => previousMove(data.history, w, move.name),
+    [data.history, w, move.name],
+  );
   const last = move.sets.at(-1) ?? previous?.sets.at(-1);
   const [kg, weight] = useState(last ? String(last.kg).replace('.', ',') : '');
   const [reps, count] = useState(String(last?.reps ?? parseInt(move.reps, 10)));
   const [rpe, effort] = useState(String(last?.rpe ?? move.rpe));
   const [error, fail] = useState('');
+  const [editing, edit] = useState<number>();
+  const [notes, showNotes] = useState(!!move.note);
+  const selectSet = (i?: number) => {
+    const row = i === undefined ? last : move.sets[i];
+    edit(i);
+    weight(row ? String(row.kg).replace('.', ',') : '');
+    count(String(row?.reps ?? parseInt(move.reps, 10)));
+    effort(row ? String(row.rpe ?? '').replace('.', ',') : String(move.rpe));
+    fail('');
+  };
   const update = (changes: Partial<Workout>) => save({ active: { ...w, ...changes } });
   const next = w.active + 1;
   const remaining = Math.max(0, Math.ceil((w.breakUntil - (w.paused ?? now)) / 1000));
@@ -219,13 +239,18 @@ function Exercise({ workout: w }: { workout: Workout }) {
       fail('Upiši kg, ceo broj ponavljanja i RPE od 1 do 10 ili ga ostavi praznim.');
       return;
     }
+    const sets =
+      editing === undefined ? [...move.sets, set] : move.sets.map((row, i) => (i === editing ? set : row));
     if (
       update({
-        breakUntil: Date.now() + 90000,
-        moves: w.moves.map((m) => (m === move ? { ...m, sets: [...m.sets, set] } : m)),
+        breakUntil: editing === undefined ? Date.now() + 90000 : w.breakUntil,
+        moves: w.moves.map((m) => (m === move ? { ...m, sets } : m)),
       })
-    )
+    ) {
+      if (editing !== undefined && editing !== sets.length - 1) selectSet();
+      edit(undefined);
       fail('');
+    }
   };
   const undo = () =>
     update({
@@ -240,16 +265,22 @@ function Exercise({ workout: w }: { workout: Workout }) {
       tag="Trening u toku"
       sub={'Vežba ' + (w.active + 1) + ' od ' + w.moves.length + ' · ' + dateText(w.day)}
       fallback="/training"
-      backTitle="Plan treninga"
+      backTitle="Nazad"
       keyboard
       right={
-        <IconButton icon="list-outline" label="Dodaj vežbe" onPress={() => open('/exercises', { live: '1' })} />
+        <IconButton
+          icon="list-outline"
+          label="Dodaj vežbe"
+          onPress={() => open('/exercises', { live: '1' })}
+        />
       }
       footer={
         <View style={{ gap: 6 }}>
           {error ? <Notice>{error}</Notice> : null}
           {w.paused !== null ? (
             <Cta title="Nastavi trening" icon="play" onPress={() => save({ active: pause(w, Date.now()) })} />
+          ) : editing !== undefined ? (
+            <Cta title="Sačuvaj izmenu" icon="checkmark" onPress={submit} />
           ) : reached ? (
             <Cta
               title={next < w.moves.length ? 'Sledeća vežba' : 'Pregled treninga'}
@@ -317,18 +348,36 @@ function Exercise({ workout: w }: { workout: Workout }) {
           <View style={{ width: 19 }} />
         </View>
         {move.sets.map((s, i) => (
-          <View
+          <Pressable
             key={i}
-            style={[styles.row, { paddingVertical: 5, borderTopWidth: 1, borderColor: colors.border }]}
+            accessibilityRole="button"
+            accessibilityState={{ selected: editing === i }}
+            accessibilityLabel={'Izmeni seriju ' + (i + 1) + ', ' + fmt(s.kg) + ' kg × ' + s.reps}
+            onPress={() => selectSet(i === editing ? undefined : i)}
+            style={[
+              styles.row,
+              {
+                minHeight: 44,
+                borderTopWidth: 1,
+                borderColor: colors.border,
+                backgroundColor: editing === i ? colors.focus : 'transparent',
+              },
+            ]}
           >
             {[i + 1, fmt(s.kg), s.reps, s.rpe === null ? '–' : fmt(s.rpe)].map((v, j) => (
               <Label key={j} style={{ flex: 1, textAlign: 'center' }}>
                 {v}
               </Label>
             ))}
-            <Icon name="checkmark-circle" size={19} color={colors.positive} />
-          </View>
+            <Icon name="create-outline" size={19} color={colors.accent} />
+          </Pressable>
         ))}
+        {editing !== undefined ? (
+          <View style={split}>
+            <Hint>Izmena serije {editing + 1}</Hint>
+            <Link onPress={() => selectSet()}>Odustani</Link>
+          </View>
+        ) : null}
         <View style={{ flexDirection: 'row', gap: 6 }}>
           {['Težina u kg', 'Ponavljanja', 'RPE'].map((l, i) => (
             <View key={l} style={{ flex: 1 }}>
@@ -344,7 +393,7 @@ function Exercise({ workout: w }: { workout: Workout }) {
             </View>
           ))}
         </View>
-        {reached ? (
+        {reached && editing === undefined ? (
           <Button
             compact
             secondary
@@ -355,19 +404,27 @@ function Exercise({ workout: w }: { workout: Workout }) {
           />
         ) : null}
         <View style={split}>
-          {move.sets.length ? (
-            <Link icon="arrow-undo-outline" onPress={undo}>
-              Poništi seriju
-            </Link>
-          ) : (
-            <Link icon="create-outline" onPress={done}>
-              Beleška
-            </Link>
-          )}
-          <Link to="/calc" icon="calculator-outline">
+          <Link icon="create-outline" onPress={() => showNotes(!notes)}>
+            {notes ? 'Sakrij belešku' : 'Beleška'}
+          </Link>
+          <Link onPress={() => open('/calc', { session: '1' })} icon="calculator-outline">
             Kalkulator
           </Link>
         </View>
+        {notes ? (
+          <Field
+            label="Komentar za vežbu"
+            multiline
+            maxLength={900}
+            value={move.note}
+            onChangeText={(note) => update({ moves: w.moves.map((m) => (m === move ? { ...m, note } : m)) })}
+          />
+        ) : null}
+        {move.sets.length && editing === undefined ? (
+          <Link icon="arrow-undo-outline" onPress={undo}>
+            Poništi seriju
+          </Link>
+        ) : null}
       </Card>
       <Card style={dense}>
         <Title
@@ -411,19 +468,37 @@ export function Finish() {
   const { data } = useTraining();
   const { id } = useLocalSearchParams<{ id?: string }>();
   const w = id ? data.history.find((item) => item.id === id) : data.active;
+  if (id && !w)
+    return (
+      <Page
+        title="Trening nije pronađen"
+        tag="Dnevnik"
+        fallback="/log"
+        footer={<Cta title="Otvori dnevnik" icon="journal-outline" onPress={() => router.replace('/log')} />}
+      >
+        <Hint>Izabrani trening nije dostupan u ovom dnevniku.</Hint>
+      </Page>
+    );
   return w ? <FinishView key={w.id} w={w} saved={!!id} /> : <NoSession />;
 }
 function FinishView({ w, saved }: { w: Workout; saved: boolean }) {
   const { data, save } = useTraining();
   const [discard, confirm] = useState(false);
-  const m = w.moves[w.active];
-  const set = m.sets.at(-1);
+  const params = useLocalSearchParams<{ move?: string; set?: string; volume?: string; from?: string }>();
+  const fromChart = saved && (params.from === 'progress' || params.from === 'analysis');
+  const m = (saved && w.moves[Number(params.move)]) || w.moves[w.active];
+  const focus = fromChart ? m.sets[Number(params.set)] : undefined;
+  const set = focus ?? m.sets.at(-1);
+  const progress = (exercise: string) => {
+    if (fromChart && exercise === m.name) return back('/' + params.from);
+    open('/progress', { exercise, days: '0' });
+  };
   const total = w.moves.reduce((n, e) => n + e.sets.length, 0);
   const update = (change: Partial<Workout>) => save({ active: { ...w, ...change } });
   const showLog = () => {
     // A finished session must not reappear underneath the log on back navigation.
     if (router.canDismiss()) router.dismissAll();
-    router.push('/log');
+    open('/log', { date: w.day });
   };
   const finish = () => {
     if (!total) {
@@ -451,9 +526,15 @@ function FinishView({ w, saved }: { w: Workout; saved: boolean }) {
       footer={
         saved ? (
           <Cta
-            title="Prikaži napredak"
+            title={
+              fromChart
+                ? params.from === 'analysis'
+                  ? 'Nazad na analizu'
+                  : 'Nazad na napredak'
+                : 'Prikaži napredak'
+            }
             icon="analytics-outline"
-            onPress={() => open('/progress', { exercise: m.name })}
+            onPress={() => progress(m.name)}
           />
         ) : (
           <Cta title={total ? 'Završi trening' : 'Otkaži prazan trening'} icon="checkmark" onPress={finish} />
@@ -461,19 +542,37 @@ function FinishView({ w, saved }: { w: Workout; saved: boolean }) {
       }
     >
       <Panel>
-        <Row first name={w.source} detail="Dnevnik na ovom uređaju" icon="grid-outline" to="/sync" />
+        <Row
+          first
+          name={w.source}
+          detail="Dnevnik na ovom uređaju"
+          icon="grid-outline"
+          onPress={() => open('/sync', saved ? { id: w.id } : {})}
+        />
       </Panel>
       <Card hero>
-        <Title icon="barbell-outline" end={<Badge>{total} serija</Badge>}>
+        <Title icon="barbell-outline" end={<Badge>Ukupno serija · {total}</Badge>}>
           {m.name}
         </Title>
-        {set ? (
+        {fromChart && params.volume === '1' ? (
+          <>
+            <Metric unit="kg">
+              {fmt(
+                m.sets.reduce((sum, item) => sum + item.kg * item.reps, 0),
+                2,
+              )}
+            </Metric>
+            <Hint>Obim vežbe na ovom treningu · ukupno serija {m.sets.length}</Hint>
+          </>
+        ) : set ? (
           <>
             <View style={split}>
-              <Metric unit="kg">{fmt(set.kg)}</Metric>
-              <Badge>RPE {set.rpe ?? '–'}</Badge>
+              <Metric unit="kg">{fmt(set.kg, 2)}</Metric>
+              <Badge>RPE {set.rpe === null ? '–' : fmt(set.rpe)}</Badge>
             </View>
-            <Hint>Poslednja serija · {set.reps} ponavljanja</Hint>
+            <Hint>
+              {focus ? 'Serija ' + (Number(params.set) + 1) : 'Poslednja serija'} · {set.reps} ponavljanja
+            </Hint>
           </>
         ) : (
           <Hint>Za ovu vežbu nema potvrđenih serija.</Hint>
@@ -506,7 +605,7 @@ function FinishView({ w, saved }: { w: Workout; saved: boolean }) {
               .join(' · ')}
             onPress={
               saved
-                ? () => open('/progress', { exercise: v.name })
+                ? () => progress(v.name)
                 : () => {
                     if (update({ active: i })) back('/session');
                   }

@@ -1,276 +1,94 @@
-// Snapshot of the nutrition columns from "Lista Namirnica". No account, links or diary rows.
-export type Food = readonly [
-  name: string,
-  serving: string,
-  protein: number,
-  carbs: number,
-  fat: number,
-  kcal: number,
-];
-export const foods: Food[] = [
-  ['Bubrezi (teleći)', '100g', 15, 1, 6, 118],
-  ['Dimljeni kare', '100g', 24, 2, 16, 248],
-  ['Divlja svinja', '100g', 21, 0, 2, 102],
-  ['Govedina mršava', '100g', 21, 4, 1, 109],
-  ['Govedina srednje masna', '100g', 20, 1, 8, 156],
-  ['Govedina masna', '100g', 19, 1, 25, 305],
-  ['Govedina jako masna', '100g', 14, 0, 39, 407],
-  ['Govedina u konzervi', '100g', 26, 0, 14, 230],
-  ['Goveđi file', '100g', 16, 0, 8, 136],
-  ['Goveđe meso za gulaš', '100g', 21, 0, 8, 156],
-  ['Goveđe meso za rolade', '100g', 20, 2, 5, 133],
-  ['Goveđe meso za juhu', '100g', 19, 0, 17, 229],
-  ['Goveđa jetra', '100g', 20, 2, 3, 115],
-  ['Hrenovke (govedina + svinjetina)', '100g', 11, 2, 29, 313],
-  ['Hrenovke (pileće)', '100g', 13, 7, 20, 260],
-  ['Hladetina', '100g', 43, 1, 7, 239],
-  ['Janjeći kotlet', '100g', 19, 0, 17, 229],
-  ['Janjetina mršava', '100g', 19, 0, 13, 193],
-  ['Janjetina srednje masna', '100g', 18, 0, 18, 234],
-  ['Janjetina masna (prsa)', '100g', 12, 0, 37, 381],
-  ['Jetrena pašteta', '100g', 12, 1, 40, 412],
-  ['Kobasica (prosječno)', '100g', 11, 1, 30, 318],
-  ['Konjetina', '100g', 18, 1, 2, 94],
-  ['Krvavice', '100g', 13, 0, 39, 403],
-  ['Kunić', '100g', 18, 0, 7, 135],
-  ['Mesni narezak', '100g', 12, 4, 40, 424],
-  ['Mješano meso, mljeveno', '100g', 20, 0, 19, 251],
-  ['Ovčetina', '100g', 13, 0, 24, 268],
-  ['Pačetina', '100g', 21, 0, 8, 156],
-  ['Piletina', '100g', 21, 12, 4, 168],
-  ['Pileća prsa, bez kože', '100g', 23, 0, 1, 101],
-  ['Pileći batak bez kože', '100g', 21, 0, 4, 120],
-  ['Pileći batak s kožom', '100g', 20, 0, 9, 161],
-  ['Pureća prsa', '100g', 25, 0, 1, 109],
-  ['Pureća/pileća šunka', '100g', 19, 0, 5, 121],
-  ['Svinjska lopatica', '100g', 19, 0, 23, 283],
-  ['Salama, goveđa', '100g', 20, 0, 5, 125],
-  ['Salama, mortadela', '100g', 18, 0, 50, 522],
-  ['Salama, parizer', '100g', 17, 1, 47, 495],
-  ['Salama, pureća/pileća prsa', '100g', 16, 1, 14, 194],
-  ['Slanina', '100g', 8, 0, 60, 572],
-  ['Srentina', '100g', 21, 0, 3, 111],
-  ['Svinjetina', '100g', 18, 0, 27, 315],
-  ['Svinjska pečenka', '100g', 13, 0, 32, 340],
-  ['Svinjska pljeskavica', '100g', 14, 2, 31, 343],
-  ['Svinjska šnicla', '100g', 22, 0, 3, 115],
-  ['Svinjski file', '100g', 21, 0, 4, 120],
-  ['Svinjski kare', '100g', 22, 0, 6, 142],
-  ['Svinjski kotlet bez kosti', '100g', 23, 0, 3, 119],
-  ['Špek', '100g', 8, 0, 64, 608],
-  ['Šunka', '100g', 23, 0, 6, 146],
-  ['Šunka dimljena, pršut', '100g', 18, 0, 33, 369],
-  ['Šunka kuhana', '100g', 18, 0, 20, 252],
-  ['Teleća jetrica', '100g', 18, 4, 4, 124],
-  ['Teleća plećka', '100g', 26, 0, 6, 158],
-  ['Teleća rebarca', '100g', 26, 0, 8, 176],
-  ['Teleći but', '100g', 29, 0, 4, 152],
-  ['Teleći odrezak', '100g', 27, 0, 7, 171],
-  ['Teletina', '100g', 21, 0, 3, 111],
-  ['Zečetina', '100g', 21, 0, 8, 156],
-  ['Zimska kobasica', '100g', 13, 0, 45, 457],
-  ['Bakalar', '100g', 17, 0, 1, 77],
-  ['Dagnja', '100g', 12, 2, 2, 74],
-  ['Grgeč', '100g', 15, 0, 2, 78],
-  ['Haringa', '100g', 13, 0, 10, 142],
-  ['Inćun', '100g', 17, 0, 3, 95],
-  ['Jastog', '100g', 16, 1, 2, 86],
-  ['Jegulja', '100g', 9, 1, 18, 202],
-  ['Kamenica (ostriga)', '100g', 6, 4, 1, 49],
-  ['Lignja', '100g', 16, 1, 1, 77],
-  ['List', '100g', 17, 0, 1, 77],
-  ['Losos', '100g', 20, 0, 14, 206],
-  ['Pastrva', '100g', 18, 0, 2, 90],
-  ['Račići', '100g', 18, 0, 2, 90],
-  ['Sardine u ulju', '100g', 24, 1, 14, 226],
-  ['Smuđ', '100g', 21, 0, 16, 228],
-  ['Skuša', '100g', 19, 0, 12, 184],
-  ['Šaran', '100g', 10, 0, 3, 67],
-  ['Škampi', '100g', 17, 0, 2, 86],
-  ['Štuka', '100g', 17, 0, 2, 86],
-  ['Tunj u ulju', '100g', 24, 0, 21, 285],
-  ['Mekani sir', '100g', 14, 4, 1, 81],
-  ['Polumasni mekani sir', '100g', 12, 3, 4, 96],
-  ['Masni tvrdi sir', '100g', 20, 0, 30, 350],
-  ['Mlijeko (0,9 % masti)', '100g', 3, 5, 1, 41],
-  ['Mlijeko (3,2 % masti)', '100g', 3, 5, 3, 59],
-  ['Mlijeko (2,8 % masti)', '100g', 3.3, 4.6, 2.8, 56.8],
-  ['Mlijeko (1,5 % masti)', '100g', 3.3, 4.7, 1.5, 45.5],
-  ['Mlijeko, punomasno', '100g', 4, 4, 1, 41],
-  ['Jogurt (obični)', '100g', 4, 5, 4, 72],
-  ['Jogurt (3.5% masti)', '100g', 4, 5, 4, 72],
-  ['Jogurt, voćni', '100g', 3, 14, 4, 104],
-  ['Vrhnje, kiselo', '100g', 3, 3, 18, 186],
-  ['Vrhnje, slatko', '100g', 3, 2, 32, 308],
-  ['Posni sir (Skyr)', '100g', 12, 3, 2, 78],
-  ['Puding od čokolade', '100g', 4, 21, 4, 136],
-  ['Sirni namazi (23% masti)', '100g', 13, 6, 5, 121],
-  ['Topljeni sir (45 % masti)', '100g', 14, 6, 24, 296],
-  ['Tvrdi sir (45% masti)', '100g', 25, 3, 28, 364],
-  ['Svježi kravlji sir', '100g', 15, 4, 3, 103],
-  ['Sir Ementaler', '100g', 30, 0, 30, 390],
-  ['Sir Gorgonzola', '100g', 20, 0, 30, 350],
-  ['Sir Gouda', '100g', 27, 0, 30, 378],
-  ['Sir smolasti', '100g', 32, 0, 1, 137],
-  ['Sir za topljenje', '100g', 16, 0, 24, 280],
-  ['Sir Parmezan', '100g', 34, 0, 34, 442],
-  ['Sir Mozzarella', '100g', 20, 0, 17, 233],
-  ['Sir od obranog mlijeka', '100g', 18, 1, 19, 247],
-  ['Cijelo jaje', '1 jaje', 5.5, 0.3, 4.2, 61],
-  ['Žutanjak', '100g', 16, 0, 32, 352],
-  ['Bjelanjak', '100g', 17, 1, 0, 72],
-  ['Pačje jaje, manje', '100g', 7, 1, 8, 104],
-  ['Pačje iaje', '100g', 13, 2, 13, 177],
-  ['Gusje jaje, veće', '100g', 14, 1, 14, 186],
-  ['Bijeli kruh', '100g', 7, 47, 2, 234],
-  ['Crni kruh', '100g', 6, 51, 1, 237],
-  ['Cornflakes', '100g', 5, 80, 1, 349],
-  ['Croissant', '100g', 5, 35, 25, 385],
-  ['Dvopek', '100g', 10, 77, 1, 357],
-  ['Griz', '100g', 10, 75, 1, 349],
-  ['Kolači od samog tijesta', '100g', 7, 39, 13, 301],
-  ['Kokice', '100g', 13, 72, 4, 376],
-  ['Krekeri', '100g', 10, 65, 2, 318],
-  ['Kruh sa cijelim zrnima', '100g', 7, 46, 1, 221],
-  ['Kruh za tost', '100g', 8, 48, 4, 260],
-  ['Kukuruzni kruh', '100g', 5, 31, 9, 225],
-  ['Pahuljice', '100g', 6, 83, 1, 365],
-  ['Musli', '100g', 11, 68, 6, 370],
-  ['Pecivo pšenično', '100g', 9, 54, 2, 270],
-  ['Pecivo sa žitaricama', '100g', 8, 42, 2, 218],
-  ['Pogača, lepinja', '100g', 8, 55, 1, 261],
-  ['Polubijeli kruh', '100g', 3, 52, 1, 229],
-  ['Prepečenci', '100g', 10, 75, 5, 385],
-  ['Pšenično brašno', '100g', 12, 71, 2, 350],
-  ['Raženi kruh', '100g', 7, 47, 1, 225],
-  ['Raženi kruh sa žitaricama', '100g', 7, 40, 1, 197],
-  ['Raženo brašno', '100g', 9, 35, 1, 185],
-  ['Riža', '100g', 7, 79, 1, 353],
-  ['Soja u zrnu', '100g', 38, 26, 19, 427],
-  ['Sojin sir (tofu)', '100g', 8, 2, 4, 76],
-  ['Špageti bez jaja, kuhani', '100g', 5, 32, 1, 157],
-  ['Tjestenina', '100g', 13, 72, 3, 367],
-  ['Tijesto kuhano', '100g', 5, 28, 1, 141],
-  ['Zobeni kruh', '100g', 7, 45, 2, 226],
-  ['Zobene pahuljice', '100g', 14, 59, 7, 355],
-  ['Artičoke', '100g', 1, 5, 0, 24],
-  ['Brokula', '100g', 3, 4, 0, 28],
-  ['Cikla', '100g', 2, 8, 0, 40],
-  ['Cvjetača', '100g', 2, 4, 0, 24],
-  ['Celer', '100g', 2, 7, 0, 36],
-  ['Grah', '100g', 7, 21, 1, 121],
-  ['Grašak', '100g', 7, 14, 1, 93],
-  ['Kelj', '100g', 4, 5, 1, 45],
-  ['Krastavci', '100g', 1, 2, 0, 12],
-  ['Krastavci, kiseli', '100g', 1, 3, 0, 16],
-  ['Koraba', '100g', 2, 4, 0, 24],
-  ['Kukuruz', '100g', 4, 22, 2, 122],
-  ['Kupus, kiseli', '100g', 2, 4, 0, 24],
-  ['Kupus, slatki', '100g', 4, 7, 1, 53],
-  ['Leća', '100g', 8, 18, 1, 113],
-  ['Luk', '100g', 1, 9, 0, 40],
-  ['Mahune', '100g', 2, 5, 0, 28],
-  ['Matovilac', '100g', 2, 1, 0, 12],
-  ['Masline', '100g', 1, 2, 10, 102],
-  ['Mrkva', '100g', 1, 7, 0, 32],
-  ['Paprika', '100g', 1, 5, 0, 24],
-  ['Patlidžan', '100g', 1, 5, 0, 24],
-  ['Peršin', '100g', 5, 0, 0, 20],
-  ['Poriluk', '100g', 2, 6, 0, 32],
-  ['Prokulice', '100g', 4, 4, 1, 41],
-  ['Rajčica', '100g', 1, 3, 0, 16],
-  ['Rotkvice', '100g', 1, 2, 0, 12],
-  ['Šampinjoni', '100g', 3, 3, 0, 24],
-  ['Šparoge', '100g', 2, 3, 0, 20],
-  ['Špinat', '100g', 2, 2, 0, 16],
-  ['Tikvice', '100g', 2, 2, 1, 25],
-  ['Vlasac', '100g', 5, 0, 0, 20],
-  ['Zelena salata', '100g', 1, 2, 0, 12],
-  ['Zelje', '100g', 1, 4, 0, 20],
-  ['Krumpir, kuhani', '100g', 2, 19, 0, 84],
-  ['Krumpri pire', '100g', 2, 12, 1, 65],
-  ['Kroketi sprženi u ulju', '100g', 2, 24, 18, 266],
-  ['Njoki', '100g', 2, 17, 6, 130],
-  ['Pomfrit', '100g', 4, 34, 12, 260],
-  ['Valjušci od krumpira', '100g', 1, 27, 0, 112],
-  ['Ananas', '100g', 0, 13, 0, 52],
-  ['Avokado', '100g', 2, 0, 24, 224],
-  ['Banana', '100g', 1, 23, 0, 96],
-  ['Borovnica', '100g', 1, 14, 1, 69],
-  ['Breskva', '100g', 1, 11, 0, 48],
-  ['Dinja', '100g', 1, 5, 0, 24],
-  ['Grožđe', '100g', 1, 16, 0, 68],
-  ['Grejp', '100g', 1, 10, 0, 44],
-  ['Jabuka', '100g', 0, 12, 0, 48],
-  ['Jagode', '100g', 1, 7, 0, 32],
-  ['Kikiriki', '100g', 23, 13, 53, 621],
-  ['Kivi', '100g', 1, 11, 1, 57],
-  ['Kupine', '100g', 1, 6, 1, 37],
-  ['Kruška', '100g', 0, 12, 0, 48],
-  ['Lubenica', '100g', 1, 5, 0, 24],
-  ['Maline', '100g', 1, 8, 0, 36],
-  ['Mandarine', '100g', 1, 11, 0, 48],
-  ['Marelica', '100g', 1, 12, 0, 52],
-  ['Naranča', '100g', 1, 9, 0, 40],
-  ['Nektarina', '100g', 1, 13, 0, 56],
-  ['Orasi', '100g', 13, 13, 63, 671],
-  ['Ribizl (crveni)', '100g', 1, 10, 0, 44],
-  ['Ribizl (crni)', '100g', 1, 14, 0, 60],
-  ['Suho voće', '100g', 3, 56, 1, 245],
-  ['Šljiva', '100g', 1, 14, 0, 60],
-  ['Trešnje', '100g', 1, 13, 0, 56],
-  ['Biljna mast', '100g', 14, 9, 74, 758],
-  ['Majoneza', '100g', 1, 3, 80, 736],
-  ['Majoneza light', '100g', 1, 6, 35, 343],
-  ['Margarin', '100g', 0, 0, 81, 729],
-  ['Maslac', '100g', 1, 0, 83, 751],
-  ['Svinjska mast', '100g', 0, 0, 100, 900],
-  ['Tartar umak', '100g', 1, 2, 52, 480],
-  ['Ulje bučino', '100g', 0, 0, 100, 900],
-  ['Ulje laneno', '100g', 0, 0, 100, 900],
-  ['Ulje maslinovo', '100g', 0, 0, 100, 900],
-  ['Ulje repino', '100g', 0, 0, 100, 900],
-  ['Ulje suncokretovo', '100g', 0, 0, 100, 900],
-  ['Kečap', '100g', 1, 24, 0, 100],
-  ['Smrznuto šumsko voće', '100g', 1, 7, 0, 32],
-  ['Kikiriki maslac', '100g', 27, 16, 55, 667],
-  ['Crna čokolada', '100g', 5, 51, 32, 512],
-  ['Whey protein', '100g', 79, 10, 3.3, 385.7],
-  ['Zbregov puding protein', '100g', 10, 6.4, 1.6, 80],
-  ['Maslac', '100g', 1, 0.1, 86.5, 782.9],
-  ['Svinjski but', '100g', 20, 0, 4, 116],
-  ['Zbregov 50g proteina', '100g', 10, 4.7, 0.4, 62.4],
-  ['Čips', '100g', 5, 50, 40, 580],
-];
+import type { EntryDraft } from '../domain/journal';
+import { foods, type Food } from './products';
+
+export { foods, type Food };
+export type Filter = 'all' | 'food' | 'beverage';
+
+const transliteration: Record<string, string> = {
+  а:'a', б:'b', в:'v', г:'g', д:'d', ђ:'đ', е:'e', ж:'ž', з:'z', и:'i', ј:'j', к:'k', л:'l',
+  љ:'lj', м:'m', н:'n', њ:'nj', о:'o', п:'p', р:'r', с:'s', т:'t', ћ:'ć', у:'u', ф:'f',
+  х:'h', ц:'c', ч:'č', џ:'dž', ш:'š',
+};
 export const fold = (s: string) =>
-  s
-    .toLowerCase()
+  s.toLowerCase()
+    .replace(/[а-яђјљњћџ]/g, (c) => transliteration[c] ?? c)
     .replace(/đ/g, 'dj')
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .trim();
-const aliases: Record<string, string> = {
-  'Pileća prsa, bez kože': 'belo meso bijelo meso pileci file piletina belo meso',
-  Riža: 'pirinac riza',
-  'Zobene pahuljice': 'ovsene pahuljice ovas',
-  'Cijelo jaje': 'jaja celo jaje',
-  'Pureća prsa': 'curetina cureca prsa',
-  Grah: 'pasulj',
-  Rajčica: 'paradajz',
-};
-const index = foods.map(([name], id) => ({
-  id,
-  text: fold(name + ' ' + (aliases[name] ?? ''))
-    .replace('mlijeko', 'mlijeko mleko')
-    .replace('kruh', 'kruh hleb')
-    .replace('krumpir', 'krumpir krompir'),
-}));
-export function findFoods(query: string) {
-  const words = fold(query).split(/\s+/);
-  return index.filter((row) => words.every((word) => row.text.includes(word))).map((row) => row.id);
+
+const normalize = (s: string) => fold(s)
+  .replace(/(\d)[.,](?=\d)/g, '$1.')
+  .replace(/(\d)\s*(ml|g)\b/g, '$1 $2')
+  .replace(/[^a-z0-9.]+/g, ' ').trim();
+const compact = (s: string) => s.replace(/ /g, '');
+export const isDrink = (food: Food) => food[1] === '100ml';
+export const byPiece = (food: Food) => !food[1].startsWith('100');
+export const basisText = (food: Food) => food[1].replace('100', '100 ');
+export const amountFor = (food: Food) => food[6]?.amount ?? (byPiece(food) ? 1 : 100);
+export const isWholeItem = (title: string) => title === 'Cijelo jaje' || title === 'Celo jaje' ||
+  foods.some((food) => byPiece(food) && title === food[0]);
+export function sourceLabel(food: Food) {
+  switch (food[6]?.source) {
+    case 'water': return 'Obična voda';
+    case 'label': return 'Deklaracija';
+    case 'manual':
+    case 'tablet': return 'Za dopunu';
+    case 'table':
+    case undefined: return 'Iz tabele';
+    default: return 'Procena';
+  }
+}
+
+const index = foods.map((food, id) => {
+  const [name] = food;
+  const aliases = [
+    food[6]?.aliases,
+    name.startsWith('Powerade') && 'poverejd pauer ejd paverade paverej pavere power ade izotonik sportski napitak',
+    name.startsWith('Aqua Viva') && 'akva viva aquaviva',
+    /^(Monster Energy|Guarana|Red Bull)/.test(name) && 'energetsko piće energetski napitak',
+    /šejk|Milkshake/.test(name) && 'mlečni milkshake mleko shake šejk milk šejk napitak',
+    name.includes('Protein') && 'proteinski',
+    name.includes('bregov') && 'zbregov z bregov vindija',
+    name.startsWith('Coca-Cola') && 'cocacola kokakola',
+    isDrink(food) && food[6]?.amount && food[6].amount + ' ml',
+  ].filter(Boolean).join(' ');
+  const title = normalize(name);
+  const text = normalize(name + ' ' + aliases);
+  return { id, kind: isDrink(food) ? 'beverage' : 'food', title, text, joined: compact(text) };
+});
+
+export function findFoods(query: string, filter: Filter = 'all') {
+  const q = normalize(query).replace(/\b(?:koka kola|kola|kokakola)\b/g, 'coca cola');
+  const words = q.split(' ');
+  const hits = index.filter((row) => (filter === 'all' || filter === row.kind) &&
+    words.every((word) => row.text.includes(word) || row.joined.includes(word)));
+  if (q) {
+    const score = (row: typeof index[number]) =>
+      row.title === q ? 0 : row.title.startsWith(q) ? 1 : row.title.includes(q) ? 2 :
+      words.every((word) => row.title.includes(word)) ? 3 : 4;
+    hits.sort((a,b) => score(a) - score(b) || a.id - b.id);
+  }
+  return hits.map((row) => row.id);
 }
 export function portionFor(food: Food, quantity: number) {
-  const factor = food[1] === '100g' ? quantity / 100 : quantity;
-  const scale = (n: number) => Math.round(n * factor * 1000) / 1000;
+  const factor = byPiece(food) ? quantity : quantity / 100;
+  const scale = (n: number | null) => n === null ? null : Math.round(n * factor * 1000) / 1000;
   return { protein: scale(food[2]), carbs: scale(food[3]), fat: scale(food[4]), energy: scale(food[5]) };
+}
+
+// Both entry forms supply one consumption row. Per-piece entries store totals for the whole portion.
+export function catalogDraft(food: Food, draft: EntryDraft, quantity: string): EntryDraft {
+  const piece = byPiece(food);
+  const count = Number(quantity.replace(',', '.'));
+  const values = portionFor(food, piece ? count : 100);
+  const source = food[6]?.source;
+  return {
+    ...draft, title: food[0], kind: isDrink(food) ? 'beverage' : 'food', quantity,
+    unit: isDrink(food) ? 'ml' : piece ? 'portion' : 'g',
+    basis: piece ? 'portion' : '100',
+    source: source === 'water' || source === 'label' ? source : 'estimate',
+    energy: values.energy?.toString() ?? '', protein: values.protein?.toString() ?? '',
+    carbs: values.carbs?.toString() ?? '', fat: values.fat?.toString() ?? '',
+  };
 }

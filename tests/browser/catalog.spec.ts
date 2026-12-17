@@ -1,0 +1,45 @@
+import { expect, test, type Page } from '@playwright/test';
+const button = (p: Page, name: string) => p.getByRole('button', { name, exact: true });
+const field = (p: Page, name: string) => p.getByRole('textbox', { name, exact: true });
+test.beforeEach(async ({page}) => {
+  await page.route('https://**/*', (route) => route.abort());
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto('/nutrition');
+  await button(page,'Otvori moj dnevnik').click();
+});
+test('Serbian search, shake from hydration and saved volume after reload', async ({page}) => {
+  await button(page,'Otvori tečnosti').click();
+  await button(page,'Dodaj napitak').click();
+  await expect(page.getByText('Pretraga napitaka')).toBeVisible();
+  await field(page,'Naziv').fill('монстер');
+  await expect(button(page, 'Monster Energy Ultra White (Zero Sugar)')).toBeVisible();
+  await field(page,'Naziv').fill('zbregov oreo');
+  await button(page,'’z bregov Protein šejk keks 300 ml').click();
+  await button(page,'Izaberi količinu').click();
+  await expect(field(page,'Količina u mililitrima')).toHaveValue('300');
+  await button(page,'500 ml').click();
+  await expect(field(page,'Količina u mililitrima')).toHaveValue('500');
+  await button(page,'Sačuvaj napitak').click();
+  const total = page.getByTestId('journal-total').filter({ visible:true });
+  await expect(total).toHaveText('500 ml');
+  await expect(page.getByText('Obična voda: 0 ml',{exact:true})).toBeVisible();
+  await page.goto('/nutrition');
+  await expect(total).toHaveText('320,0 kcal');
+  await button(page,'Dodaj hranu').click();
+  await field(page,'Naziv').fill('riža');
+  await expect(button(page,'Beli pirinač (pre kuvanja)')).toBeVisible();
+  await expect(page.locator('body')).not.toContainText('Riža');
+});
+test('direct beverage suggestion fills values, incomplete dishes remain editable', async ({page}) => {
+  await page.goto('/beverage');
+  await field(page,'Naziv').fill('aqua viva breskva');
+  await page.getByRole('button', {name:/Aqua Viva Sport HydroActive/}).click();
+  await expect(field(page,'Kalorije (kcal)')).toHaveValue('14');
+  await expect(field(page,'Količina (ml)')).toHaveValue('750');
+  await page.goto('/search');
+  await field(page,'Naziv').fill('Supa nepoznata');
+  await button(page,'Supa (nepoznata vrsta)').click();
+  await button(page,'Dopuni podatke').click();
+  await expect(field(page,'Naziv')).toHaveValue('Supa (nepoznata vrsta)');
+  await expect(field(page,'Kalorije (kcal)')).toHaveValue('');
+});

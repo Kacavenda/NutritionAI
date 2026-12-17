@@ -1,7 +1,8 @@
 import { localDate, shiftDay, weekDates } from '../domain/summary';
 
 export function planDate(day?: string) {
-  if (!day || !/^\d{4}-\d{2}-\d{2}$/.test(day) || day < '1900-01-01' || day > '9998-12-31') return localDate();
+  if (!day || !/^\d{4}-\d{2}-\d{2}$/.test(day) || day < '1900-01-01' || day > '9998-12-31')
+    return localDate();
   return Number.isFinite(Date.parse(day)) && new Date(day).toISOString().slice(0, 10) === day
     ? day
     : localDate();
@@ -132,21 +133,78 @@ export function pause(w: Workout, now: number): Workout {
         breakUntil: w.breakUntil + now - w.paused,
       };
 }
-export function results(history: Workout[], name: string, metric: number) {
-  const days = new Map<string, SetLog[]>();
+export const metrics = ['Težina', 'Obim', '1RM', 'Pon.'];
+export const periods = [7, 30, 90, 0] as const;
+export type Comparison = { reps?: number; kg?: number };
+export type TrainingDay = {
+  day: string;
+  value: number;
+  sets: SetLog[];
+  best: SetLog;
+  workouts: Workout[];
+};
+
+export function setValue(set: SetLog, metric: number) {
+  if (metric === 1) return set.kg * set.reps;
+  if (metric === 2) return estimate(set.kg, set.reps);
+  if (metric === 3) return set.reps;
+  return set.kg;
+}
+export function results(
+  history: Workout[],
+  name: string,
+  metric: number,
+  { from, to, reps, kg }: Comparison & { from?: string; to?: string } = {},
+): TrainingDay[] {
+  const days = new Map<string, TrainingDay>();
   for (const w of history) {
-    const sets = w.moves.filter((m) => m.name === name).flatMap((m) => m.sets);
-    if (sets.length) days.set(w.day, [...(days.get(w.day) ?? []), ...sets]);
+    if ((from && w.day < from) || (to && w.day > to)) continue;
+    const sets = w.moves
+      .filter((m) => m.name === name)
+      .flatMap((m) => m.sets)
+      .filter((s) => (reps === undefined || s.reps === reps) && (kg === undefined || s.kg === kg));
+    if (!sets.length) continue;
+    const row: TrainingDay = days.get(w.day) ?? {
+      day: w.day,
+      value: 0,
+      best: sets[0],
+      sets: [],
+      workouts: [],
+    };
+    row.workouts.push(w);
+    for (const set of sets) {
+      row.sets.push(set);
+      const value = setValue(set, metric);
+      const best = setValue(row.best, metric);
+      if (value > best || (value === best && set.reps > row.best.reps)) row.best = set;
+      row.value = metric === 1 ? row.value + value : Math.max(row.value, value);
+    }
+    days.set(w.day, row);
   }
-  return [...days]
-    .sort(([a], [b]) => a.localeCompare(b))
-    .map(([day, sets]) => {
-      const value =
-        metric === 1
-          ? sets.reduce((total, set) => total + set.kg * set.reps, 0)
-          : Math.max(...sets.map((set) => (metric === 2 ? estimate(set.kg, set.reps) : set.kg)));
-      return { day, value, sets };
-    });
+  return [...days.values()].sort((a, b) => a.day.localeCompare(b.day));
+}
+
+export function dateWindow(days: number, to: string) {
+  return { from: days ? shiftDay(to, 1 - days) : undefined, to };
+}
+export function difference(series: TrainingDay[]) {
+  const first = series[0],
+    last = series.at(-1);
+  if (series.length < 2 || !last) return null;
+  const delta = Math.round((last.value - first.value) * 1000) / 1000;
+  return { delta, percent: first.value ? (100 * delta) / first.value : null };
+}
+
+export function sortedHistory(history: Workout[]) {
+  return [...history].sort((a, b) => b.day.localeCompare(a.day) || b.started - a.started);
+}
+
+export function previousMove(history: Workout[], current: Workout, name: string) {
+  for (const w of sortedHistory(history)) {
+    if (w.day > current.day || (w.day === current.day && w.started >= current.started)) continue;
+    const move = w.moves.find((m) => m.name === name && m.sets.length);
+    if (move) return move;
+  }
 }
 export function safeSource(link: string, provider: Source['provider']) {
   try {

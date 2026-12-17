@@ -1,9 +1,9 @@
 import React, { useState } from 'react';
 import { View } from 'react-native';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useApp } from '../../state/AppProvider';
 import { useTraining } from '../../training/TrainingProvider';
-import { safeSource, type Source } from '../../training/model';
+import { safeSource, sortedHistory, type Source } from '../../training/model';
 import { Card, Label, Button, Notice, Icon, IconButton } from '../../components/ui';
 import { Field } from '../../components/JournalControls';
 import {
@@ -108,7 +108,7 @@ export function Mapping() {
   const { data, save } = useTraining();
   const src = data.draft ?? data.source;
   const confirm = () => {
-    if (!src?.link) return open('/file');
+    if (!src?.link) return router.dismissTo('/file');
     if (save({ source: src, draft: undefined })) plan();
   };
   return (
@@ -150,7 +150,7 @@ export function Mapping() {
           Ovo je raspored buduće razmene podataka. Za sada se čuva samo izbor tabele. Rezultati ostaju na
           telefonu.
         </Hint>
-        <Link icon="create-outline" to="/file">
+        <Link icon="create-outline" onPress={() => router.dismissTo('/file')}>
           Uredi link
         </Link>
       </Card>
@@ -168,7 +168,10 @@ export function Mapping() {
 }
 export function Sync() {
   const { data } = useTraining();
-  const w = data.active ?? data.history[0];
+  const { id } = useLocalSearchParams<{ id?: string }>();
+  const w = id
+    ? data.history.find((entry) => entry.id === id)
+    : (data.active ?? sortedHistory(data.history)[0]);
   const src = data.source;
   const cnt = w?.moves.reduce((n, m) => n + m.sets.length, 0) ?? 0;
   return (
@@ -181,9 +184,15 @@ export function Sync() {
     >
       <Card hero style={dense}>
         <Title icon="grid-outline" end={<Badge icon="phone-portrait-outline">Na uređaju</Badge>}>
-          {src?.name ?? 'Moj plan'}
+          {id ? (w?.source ?? 'Trening nije pronađen') : (src?.name ?? 'Moj plan')}
         </Title>
-        <Hint>{src?.link ? src.provider + ' · link je sačuvan' : 'Nema aktivne veze sa tabelom.'}</Hint>
+        <Hint>
+          {id
+            ? 'Pregled sačuvanog treninga na uređaju.'
+            : src?.link
+              ? src.provider + ' · link je sačuvan'
+              : 'Nema aktivne veze sa tabelom.'}
+        </Hint>
         <View>
           <Row
             icon="calendar-outline"
@@ -195,7 +204,7 @@ export function Sync() {
             icon="barbell-outline"
             name="Rezultati"
             detail={w ? w.source + ' · ' + cnt + ' serija' : 'Još nema serija'}
-            to="/log"
+            onPress={() => (id && w ? back('/log') : open('/log'))}
           />
           <Row icon="chatbox-outline" name="Komentar" detail={w?.note || 'Nema sačuvanog komentara'} />
         </View>
@@ -203,8 +212,8 @@ export function Sync() {
       <Card>
         <Title icon="shield-checkmark-outline">Šta se čuva?</Title>
         <Hint>
-          Plan i rezultati treninga su lokalni. Uživo čitanje i upis u Google Sheets i Excel još nisu uključeni.
-          Sinhronizacija dnevnika ishrane radi zasebno.
+          Plan i rezultati treninga su lokalni. Uživo čitanje i upis u Google Sheets i Excel još nisu
+          uključeni. Sinhronizacija dnevnika ishrane radi zasebno.
         </Hint>
         <Link icon="git-compare-outline" to="/mapping">
           Prikaži mapiranje
@@ -212,7 +221,12 @@ export function Sync() {
       </Card>
       <Panel>
         <Row first name="Bez mreže" detail="Primer stanja" icon="cloud-offline-outline" to="/offline" />
-        <Row name="Sukob izmena" detail="Primer izbora verzije" icon="swap-horizontal-outline" to="/conflict" />
+        <Row
+          name="Sukob izmena"
+          detail="Primer izbora verzije"
+          icon="swap-horizontal-outline"
+          to="/conflict"
+        />
       </Panel>
     </Page>
   );
@@ -300,7 +314,12 @@ export function Offline() {
         <Hint>
           Trening možeš da nastaviš i bez interneta. Veza sa tabelom je zasebna od sinhronizacije dnevnika.
         </Hint>
-        <Row icon="grid-outline" name={data.active?.source ?? 'Moj plan'} detail="Na ovom telefonu" to="/log" />
+        <Row
+          icon="grid-outline"
+          name={data.active?.source ?? 'Moj plan'}
+          detail="Na ovom telefonu"
+          to="/log"
+        />
       </Card>
       <Card>
         <Title icon="cloud-upload-outline">Za slanje</Title>

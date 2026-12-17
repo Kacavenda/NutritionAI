@@ -142,7 +142,11 @@ export function Trend({
   unit,
   title,
   expanded = true,
+  onPoint,
+  hint,
 }: {
+  onPoint?: (day: string) => void;
+  hint?: string;
   samples: Sample[];
   unit: string;
   title: string;
@@ -186,7 +190,9 @@ export function Trend({
     })
     .join(' ');
   const focus = points.find((p) => p.day === selection) ?? points.at(-1)!;
-  const date = (day: string) => day.slice(5).split('-').reverse().join('.') + '.';
+  const showYear = samples[0].day.slice(0, 4) !== samples.at(-1)!.day.slice(0, 4);
+  const date = (day: string) =>
+    day.slice(5).split('-').reverse().join('.') + '.' + (showYear ? day.slice(2, 4) + '.' : '');
   return (
     <Animated.View
       onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
@@ -211,17 +217,18 @@ export function Trend({
       ) : null}
       <Pressable
         accessibilityLabel={`${title}, ${samples.length} merenja`}
+        accessibilityHint={hint}
         disabled={!expanded}
         accessibilityRole={expanded ? 'button' : 'image'}
         onPress={(event) => {
           // RN Web delivers a MouseEvent on click, native uses locationX.
           const touch = event.nativeEvent;
           const x = 'offsetX' in touch && typeof touch.offsetX === 'number' ? touch.offsetX : touch.locationX;
-          if (!Number.isFinite(x)) {
-            select(points[(points.indexOf(focus) + 1) % points.length].day);
-            return;
-          }
-          select(points.reduce((a, b) => (Math.abs(x - a.x) < Math.abs(x - b.x) ? a : b)).day);
+          const nearest = Number.isFinite(x)
+            ? points.reduce((a, b) => (Math.abs(x - a.x) < Math.abs(x - b.x) ? a : b))
+            : points[(points.indexOf(focus) + 1) % points.length];
+          select(nearest.day);
+          onPoint?.(nearest.day);
         }}
       >
         <View pointerEvents="none">

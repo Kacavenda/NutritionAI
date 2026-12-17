@@ -193,9 +193,12 @@ export default function HomeScreen() {
             <Pressable
               testID="hydration-card"
               accessibilityRole="button"
+              disabled={selected > today}
               accessibilityLabel={`Tečnosti: ${number(summary.fluidMl / 1000, 1)} litara ukupno, ${goals.fluids === null ? 'bez cilja' : `cilj ${number(goals.fluids / 1000, 1)} litara`}, ${number(summary.waterMl / 1000, 1)} litara vode. Otvori tečnosti.`}
-              onPress={() => router.push({ pathname: '/hydration', params: { date: selected } })}
-              style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}
+              onPress={() =>
+                router.push({ pathname: '/hydration', params: { date: selected, origin: 'home' } })
+              }
+              style={({ pressed }) => ({ opacity: selected > today ? 0.55 : pressed ? 0.7 : 1 })}
             >
               <LinearGradient
                 colors={colors.pool}
@@ -245,7 +248,13 @@ export default function HomeScreen() {
           style={{ flexDirection: 'row', alignItems: 'stretch', gap: compact ? 10 : 16 }}
         >
           {[
-            { label: 'Proteini', short: 'P', amount: summary.protein, goal: goals.protein, color: colors.blue },
+            {
+              label: 'Proteini',
+              short: 'P',
+              amount: summary.protein,
+              goal: goals.protein,
+              color: colors.blue,
+            },
             {
               label: compact ? 'Hidrati' : 'Uglj. hidrati',
               short: 'UH',
@@ -266,7 +275,12 @@ export default function HomeScreen() {
                 adjustsFontSizeToFit
                 minimumFontScale={0.85}
                 maxFontSizeMultiplier={1.2}
-                style={{ fontSize: compact ? 11 : 12, color: colors.muted, lineHeight: 17, fontWeight: '500' }}
+                style={{
+                  fontSize: compact ? 11 : 12,
+                  color: colors.muted,
+                  lineHeight: 17,
+                  fontWeight: '500',
+                }}
               >
                 {macro.label}
               </Label>
@@ -283,7 +297,9 @@ export default function HomeScreen() {
                   fontVariant: ['tabular-nums'],
                 }}
               >
-                {macro.amount.missing === summary.count && summary.count > 0 ? '?' : number(macro.amount.known)}
+                {macro.amount.missing === summary.count && summary.count > 0
+                  ? '?'
+                  : number(macro.amount.known)}
                 <Label muted style={{ fontSize: 10, fontWeight: '400' }}>
                   {macro.goal === null ? ' g' : ` / ${macro.goal} g`}
                 </Label>
@@ -338,7 +354,10 @@ export default function HomeScreen() {
               {weight.latest ? number(weight.latest.weight_kg, 1) : '—'}{' '}
               <Label style={{ fontSize: 15 }}>kg</Label>
             </Label>
-            <Label maxFontSizeMultiplier={1.3} style={{ fontSize: 12, lineHeight: 17, color: colors.positive }}>
+            <Label
+              maxFontSizeMultiplier={1.3}
+              style={{ fontSize: 12, lineHeight: 17, color: colors.positive }}
+            >
               {weight.change === null
                 ? 'Još nema trenda'
                 : `${weight.change <= 0 ? '↓' : '↑'} ${number(Math.abs(weight.change), 1)} kg za 7 dana`}
@@ -353,12 +372,18 @@ export default function HomeScreen() {
         </View>
       </Card>
       <View style={split}>
-        <Link
-          icon="add-circle-outline"
-          onPress={() => router.push({ pathname: '/search', params: { date: selected } })}
-        >
-          Dodaj hranu
-        </Link>
+        {selected > today ? (
+          <Label muted style={{ flex: 1 }}>
+            Unos je moguć do danas.
+          </Label>
+        ) : (
+          <Link
+            icon="add-circle-outline"
+            onPress={() => router.push({ pathname: '/search', params: { date: selected } })}
+          >
+            Dodaj hranu
+          </Link>
+        )}
         <Link
           icon="barbell-outline"
           onPress={() => router.navigate({ pathname: '/training', params: { date: selected } })}

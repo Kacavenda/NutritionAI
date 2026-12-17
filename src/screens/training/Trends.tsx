@@ -3,16 +3,16 @@ import { View, Pressable } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useApp } from '../../state/AppProvider';
 import { useTraining } from '../../training/TrainingProvider';
-import { estimate, results, type Workout } from '../../training/model';
+import { estimate, planDate, sortedHistory, type Workout } from '../../training/model';
 import { localDate, weekDates, shiftDay } from '../../domain/summary';
 import { Card, Button, IconButton, Label, Notice } from '../../components/ui';
 import { Field } from '../../components/JournalControls';
 import {
   Title,
   Page,
-  Panel,
   Row,
   Link,
+  dayOrToday,
   Hint,
   Badge,
   Cta,
@@ -26,20 +26,30 @@ import {
   Metric,
   Amount,
 } from '../../components/JournalUI';
-import { Meter, Trend } from '../../components/Charts';
+import { Meter } from '../../components/Charts';
 
 export function Log() {
   const { data } = useTraining();
-  const start = weekDates(localDate())[0];
-  const recent = data.history.filter((w) => w.day >= start),
-    older = data.history.filter((w) => w.day < start);
+  const { date } = useLocalSearchParams<{ date?: string }>();
+  const day = planDate(date);
+  const start = weekDates(day)[0];
+  const end = shiftDay(start, 6);
+  const current = weekDates(localDate())[0] === start;
+  const history = sortedHistory(data.history);
+  const recent = history.filter((w) => w.day >= start && w.day <= end);
+  const older = history.filter((w) => w.day < start || w.day > end);
   const total = Object.values(data.plan).filter((a) => a.length).length;
   const row = (w: Workout) => (
     <Row
       key={w.id}
       name={w.name}
       icon="barbell-outline"
-      detail={dateText(w.day) + ' · ' + w.source}
+      detail={
+        dateText(w.day) +
+        (w.day.slice(0, 4) === localDate().slice(0, 4) ? '' : ' ' + w.day.slice(0, 4)) +
+        ' · ' +
+        w.source
+      }
       value={w.minutes + ' min'}
       onPress={() => open('/finish', { id: w.id })}
     />
@@ -54,20 +64,33 @@ export function Log() {
         <IconButton
           icon="calendar-outline"
           label="Nedeljni plan"
-          onPress={() => router.navigate('/training')}
+          onPress={() => router.dismissTo({ pathname: '/training', params: { date: day } })}
         />
       }
-      footer={<Cta title="Nedeljni pregled" icon="journal-outline" to="/recovery" />}
+      footer={
+        start > localDate() ? (
+          <Cta
+            title="Otvori plan"
+            onPress={() => router.dismissTo({ pathname: '/training', params: { date: start } })}
+          />
+        ) : (
+          <Cta
+            title="Nedeljni pregled"
+            icon="journal-outline"
+            onPress={() => open('/recovery', { date: start })}
+          />
+        )
+      }
     >
       <Card hero style={dense}>
         <Title
           icon="calendar-outline"
           end={<Badge>{total ? recent.length + ' od ' + total : recent.length + ' završeno'}</Badge>}
         >
-          Ova nedelja
+          {current ? 'Ova nedelja' : dateText(start) + ' – ' + dateText(end)}
         </Title>
         <Meter amount={recent.length} goal={total} />
-        {data.active ? (
+        {data.active && data.active.day >= start && data.active.day <= end ? (
           <Row
             name={data.active.name}
             detail={dateText(data.active.day)}
@@ -77,11 +100,11 @@ export function Log() {
           />
         ) : null}
         {recent.map(row)}
-        {!recent.length && !data.active ? <Hint>Nema završenih treninga ove nedelje.</Hint> : null}
+        {!recent.length ? <Hint>Nema završenih treninga u ovoj nedelji.</Hint> : null}
       </Card>
       {older.length ? (
         <Card style={dense}>
-          <Title icon="time-outline">Raniji treninzi</Title>
+          <Title icon="time-outline">{current ? 'Raniji treninzi' : 'Ostali treninzi'}</Title>
           {older.map(row)}
         </Card>
       ) : null}
@@ -89,177 +112,19 @@ export function Log() {
         secondary
         title="Pogledaj statistiku"
         icon="analytics-outline"
-        onPress={() => open('/progress')}
+        onPress={() => open('/progress', end < localDate() ? { days: '7', end } : {})}
       />
     </Page>
   );
 }
-export function Progress({ analysis = false }: { analysis?: boolean }) {
-  const { data } = useTraining();
-  const { mode } = useApp();
-  const { exercise } = useLocalSearchParams<{ exercise?: string }>();
-  const names = [
-    ...new Set([
-      ...(exercise ? [exercise] : []),
-      ...data.history.flatMap((w) => w.moves.filter((m) => m.sets.length).map((m) => m.name)),
-      ...Object.values(data.plan).flat(),
-    ]),
-  ];
-  const [name, change] = useState(names[0] ?? '');
-  const [metric, choose] = useState(0);
-  const [picker, pick] = useState(false);
-  const series = results(data.history, name, metric);
-  const last = series.at(-1),
-    first = series[0];
-  const diff = last && series.length > 1 ? last.value - first.value : null;
-  const info = ['Najveće opterećenje', 'Ukupno podignuto', 'Procenjeni maksimum'][metric];
-  const next = () => open(analysis ? '/progress' : '/analysis', { exercise: name });
-  const best = (i: number) =>
-    series
-      .at(i)
-      ?.sets.slice()
-      .sort((a, b) => b.kg - a.kg)[0];
-  const comparable = best(0)?.reps === best(-1)?.reps && best(0)?.rpe != null && best(0)?.rpe === best(-1)?.rpe;
-  return (
-    <Page
-      tag={analysis ? 'Napredak u treningu' : 'Trend vežbe'}
-      title={analysis ? 'AI analiza' : 'Napredak'}
-      sub={name || 'Izaberi vežbu iz plana'}
-      fallback="/training"
-      right={<IconButton icon="options-outline" label="Promeni vežbu" onPress={() => pick(!picker)} />}
-      footer={
-        analysis ? (
-          <Cta
-            title="Pitaj asistenta"
-            icon="chatbubble-ellipses-outline"
-            onPress={() => router.navigate('/ai')}
-          />
-        ) : (
-          <Cta title="AI analiza" icon="pulse" onPress={next} />
-        )
-      }
-    >
-      {picker ? (
-        <Panel>
-          {names.map((n, i) => (
-            <Row
-              name={n}
-              key={n}
-              first={!i}
-              icon="barbell-outline"
-              onPress={() => {
-                change(n);
-                pick(false);
-              }}
-            />
-          ))}
-          <Link icon="add" to="/exercises">
-            Izbor vežbi
-          </Link>
-        </Panel>
-      ) : null}
-      {!analysis ? <Segments options={['Težina', 'Obim', '1RM']} index={metric} choose={choose} /> : null}
-      <Card hero>
-        <Title
-          icon={analysis ? 'pulse-outline' : 'trending-up-outline'}
-          end={
-            diff !== null ? (
-              <Badge good={diff > 0}>
-                {diff > 0 ? '+' : ''}
-                {fmt(diff)} kg
-              </Badge>
-            ) : null
-          }
-        >
-          {analysis ? name || 'Rezultati' : info}
-        </Title>
-        {last ? (
-          <>
-            <Metric unit="kg">{fmt(last.value)}</Metric>
-            <Hint>
-              {dateText(last.day)} · {info.toLowerCase()}
-            </Hint>
-          </>
-        ) : (
-          <Hint>Nema rezultata za ovu vežbu. Potvrdi serije i završi trening da se pojave u istoriji.</Hint>
-        )}
-        {series.length > 1 ? (
-          <Trend title={info} key={name + metric} samples={series} unit="kg" />
-        ) : (
-          <Hint>Za poređenje su potrebna dva dana sa rezultatima.</Hint>
-        )}
-        {!last ? (
-          <Link to="/log" icon="journal-outline">
-            Otvori dnevnik
-          </Link>
-        ) : null}
-      </Card>
-      {analysis ? (
-        <Card>
-          <Title icon="analytics-outline">Šta se promenilo?</Title>
-          <Label>
-            {diff !== null && last
-              ? 'Od ' +
-                dateText(first.day) +
-                ' do ' +
-                dateText(last.day) +
-                ' najveća težina se promenila sa ' +
-                fmt(first.value) +
-                ' na ' +
-                fmt(last.value) +
-                ' kg. ' +
-                (comparable
-                  ? 'Broj ponavljanja i RPE najteže serije su isti.'
-                  : 'Proveri i broj ponavljanja i RPE pre poređenja.')
-              : 'Još nema dovoljno merenja za poređenje.'}
-          </Label>
-          <Title icon="flag-outline">Šta još pratiti</Title>
-          <Hint>
-            Ocena napora i broj ponavljanja pomažu da uporediš serije. Prikazan je obračun iz dnevnika. Za savet
-            otvori razgovor i navedi rezultate.
-          </Hint>
-          <Link icon="trending-up-outline" onPress={next}>
-            Pogledaj rezultate
-          </Link>
-        </Card>
-      ) : (
-        <>
-          <Card style={dense}>
-            <Title icon="time-outline" end={<Link to="/log">Dnevnik</Link>}>
-              Istorija
-            </Title>
-            {series
-              .slice(-8)
-              .reverse()
-              .map((v) => (
-                <Row
-                  key={v.day}
-                  name={dateText(v.day)}
-                  detail={v.sets
-                    .map((s) => s.reps + ' pon.' + (s.rpe ? ' · RPE ' + fmt(s.rpe) : ''))
-                    .join(' / ')}
-                  value={fmt(v.value) + ' kg'}
-                  icon="barbell-outline"
-                />
-              ))}
-            {!series.length ? <Hint>Još nema zabeleženih serija.</Hint> : null}
-          </Card>
-          <Link to="/calc" icon="calculator-outline">
-            Kalkulator opterećenja
-          </Link>
-        </>
-      )}
-      {mode === 'demo' ? <Hint>Primer sa probnim rezultatima.</Hint> : null}
-    </Page>
-  );
-}
-export function Analysis() {
-  return <Progress analysis />;
-}
+export { Progress, Analysis } from './Progress';
+
 export function Recovery() {
   const { data, save } = useTraining();
-  const [start, setStart] = useState(weekDates(localDate())[0]);
+  const { date } = useLocalSearchParams<{ date?: string }>();
   const key = weekDates(localDate())[0];
+  const [start, setStart] = useState(weekDates(dayOrToday(date))[0]);
+  const drafts = React.useRef<typeof data.weeks>({});
   const saved = data.weeks[start];
   const [scores, set] = useState<number[]>(saved?.scores ?? Array(8).fill(0));
   const [note, comment] = useState(saved?.note ?? '');
@@ -267,9 +132,11 @@ export function Recovery() {
   const [err, fail] = useState('');
   const { colors } = useApp();
   const switchWeek = (date: string) => {
+    drafts.current[start] = { scores, note };
+    const draft = drafts.current[date] ?? data.weeks[date];
     setStart(date);
-    set(data.weeks[date]?.scores ?? Array(8).fill(0));
-    comment(data.weeks[date]?.note ?? '');
+    set(draft?.scores ?? Array(8).fill(0));
+    comment(draft?.note ?? '');
     fail('');
   };
   const submit = () => {
@@ -366,9 +233,10 @@ export function Recovery() {
 }
 export function Calculator() {
   const { data } = useTraining();
-  const m = data.active?.moves[data.active.active];
+  const { session } = useLocalSearchParams<{ session?: string }>();
+  const m = session ? data.active?.moves[data.active.active] : undefined;
   const [kg, weight] = useState(String(m?.sets.at(-1)?.kg ?? 100));
-  const [reps, count] = useState('5');
+  const [reps, count] = useState(String(m?.sets.at(-1)?.reps ?? 5));
   const n = Number(reps),
     v = Number(kg.replace(',', '.'));
   const ok = v > 0 && v <= 2000 && n > 0 && n <= 100 && Number.isInteger(n);

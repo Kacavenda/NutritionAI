@@ -15,6 +15,7 @@ import {
   Cta,
   Segments,
   open,
+  back,
   split,
   dense,
   fmt,
@@ -30,7 +31,7 @@ import { useTraining } from '../training/TrainingProvider';
 import { Macros } from './diary/Stats';
 
 export default function JournalScreen({ hydration = false }: { hydration?: boolean }) {
-  const { date } = useLocalSearchParams<{ date?: string }>();
+  const { date, origin } = useLocalSearchParams<{ date?: string; origin?: string }>();
   // The web export splits routes into chunks. Make the editor available before losing connectivity.
   useEffect(() => {
     if (Platform.OS === 'web') void import('../../app/entry').catch(() => {});
@@ -58,7 +59,12 @@ export default function JournalScreen({ hydration = false }: { hydration?: boole
       fail(e instanceof Error ? e.message : 'Voda nije sačuvana. Proveri dnevnik i pokušaj ponovo.');
     }
   };
-  const stats = () => open('/stats', { date: day, metric: hydration ? '4' : '0' });
+  const stats = () =>
+    open('/stats', {
+      date: day,
+      metric: hydration ? '4' : '0',
+      origin: hydration ? (origin ?? '') : 'nutrition',
+    });
   const summary = dailySummary(data.consumption, day);
   const rows = data.consumption
     .filter(
@@ -72,7 +78,13 @@ export default function JournalScreen({ hydration = false }: { hydration?: boole
   const groups = [...new Set(rows.map((r) => (r as JournalEntry).meal_label || ''))].sort(
     (a, b) => Number(!a) - Number(!b),
   );
-  const add = () => open(hydration ? '/beverage' : '/search', { date: day });
+  const add = () =>
+    open(
+      '/search',
+      hydration
+        ? { date: day, kind: 'beverage', origin: 'hydration', returnTo: origin ?? '' }
+        : { date: day },
+    );
   const goal = hydration ? goals.fluids : goals.energy;
   const amount = hydration ? summary.fluidMl : summary.energy.known;
   return (
@@ -81,7 +93,14 @@ export default function JournalScreen({ hydration = false }: { hydration?: boole
       keyboard
       footer={<Cta title={hydration ? 'Dodaj napitak' : 'Dodaj hranu'} icon="add" onPress={add} />}
     >
-      {hydration ? <BackLink title="Nazad na početnu" onPress={() => router.replace('/')} /> : null}
+      {hydration ? (
+        <BackLink
+          title={
+            origin === 'nutrition' ? 'Nazad na ishranu' : origin === 'home' ? 'Nazad na početnu' : 'Nazad'
+          }
+          onPress={() => back(origin === 'nutrition' ? '/nutrition' : '/')}
+        />
+      ) : null}
       <Head
         tag={hydration ? 'Hidratacija' : 'Dnevni pregled'}
         title={hydration ? 'Tečnosti' : 'Ishrana'}
@@ -264,7 +283,7 @@ export default function JournalScreen({ hydration = false }: { hydration?: boole
               ' l' +
               (goals.fluids ? ' od ' + fmt(goals.fluids / 1000, 2) + ' l' : '')
             }
-            onPress={() => open('/hydration', { date: day })}
+            onPress={() => open('/hydration', { date: day, origin: 'nutrition' })}
           />
           <Row
             icon="leaf-outline"
@@ -278,7 +297,13 @@ export default function JournalScreen({ hydration = false }: { hydration?: boole
       <View style={split}>
         <Link
           icon="create-outline"
-          onPress={() => open('/manual', { date: day, kind: hydration ? 'beverage' : 'food' })}
+          onPress={() =>
+            open(hydration ? '/beverage' : '/manual', {
+              date: day,
+              origin: hydration ? 'hydration' : 'nutrition',
+              returnTo: origin ?? '',
+            })
+          }
         >
           Ručni unos
         </Link>

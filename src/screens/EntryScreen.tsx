@@ -2,7 +2,7 @@ import React, { useRef, useState } from 'react';
 import { View } from 'react-native';
 import { Portion } from './diary/Food';
 import { Link, open } from '../components/JournalUI';
-import { foods, findFoods } from '../catalog/foods';
+import { foods, findFoods, amountFor, basisText, byPiece, catalogDraft, isWholeItem, sourceLabel } from '../catalog/foods';
 import { router, useLocalSearchParams } from 'expo-router';
 import { randomUUID } from 'expo-crypto';
 import { BackLink, Button, Card, Notice, Label, PageHeading, Screen, styles } from '../components/ui';
@@ -31,11 +31,17 @@ function EditEntry({ beverage, manual }: { beverage: boolean; manual: boolean })
     water?: string;
     meal?: string;
     title?: string;
+    food?: string;
+    quantity?: string;
+    origin?: string;
+    returnTo?: string;
   }>();
   const { entries, mode, saveEntry, busy } = useApp();
   // Capture the revision when opening; concurrent edits cannot silently overwrite it.
   const [original] = useState(() => entries.find((row) => row.id === params.id && !row.deleted_at));
   const [id] = useState(() => original?.id ?? randomUUID());
+  const preset = !original && params.food && /^\d+$/.test(params.food) ? foods[Number(params.food)] : undefined;
+  const [selected, setSelected] = useState(preset);
   const [draft, setDraft] = useState<EntryDraft>(() => {
     const initial = draftFor(
       original,
@@ -45,6 +51,10 @@ function EditEntry({ beverage, manual }: { beverage: boolean; manual: boolean })
     if (!original) {
       initial.meal = params.meal ?? '';
       initial.title = params.title ?? '';
+    }
+    if (preset) {
+      const q = params.quantity ?? (preset[5] === null && !byPiece(preset) ? '' : String(amountFor(preset)));
+      return catalogDraft(preset, initial, q);
     }
     return !original && params.water
       ? { ...initial, kind: 'beverage', title: 'Voda', source: 'water', unit: 'ml', quantity: params.water }
@@ -60,7 +70,13 @@ function EditEntry({ beverage, manual }: { beverage: boolean; manual: boolean })
     setDirty(true);
     pending.current = null;
     setError('');
-    setDraft((old) => ({ ...old, [key]: value }));
+    setDraft((old) => {
+      if (key === 'quantity' && selected && byPiece(selected)) return catalogDraft(selected, old, value);
+      if (key === 'title' && !original && (selected || old.source === 'water'))
+        return { ...old, title: value, energy: '', protein: '', carbs: '', fat: '', source: 'estimate' };
+      return { ...old, [key]: value };
+    });
+    if (key !== 'meal' && key !== 'date' && key !== 'quantity') setSelected(undefined);
   };
   const save = async (deleted = false) => {
     if (saving.current || busy) return;
@@ -70,6 +86,9 @@ function EditEntry({ beverage, manual }: { beverage: boolean; manual: boolean })
       if (original && canonical(original) !== canonical(entries.find((row) => row.id === original.id))) {
         throw new Error('Unos je promenjen na drugom mestu. Ponovo ga otvori pre čuvanja.');
       }
+      if (!deleted && draft.unit === 'portion' && isWholeItem(draft.title) &&
+          !Number.isInteger(Number(draft.quantity.replace(',', '.'))))
+        throw new Error('Upiši ceo broj komada.');
       if (!pending.current || pending.current.deleted !== deleted) {
         const now = new Date();
         const entry: JournalEntry =
@@ -102,8 +121,10 @@ function EditEntry({ beverage, manual }: { beverage: boolean; manual: boolean })
         pending.current = { entry, operationId: randomUUID(), deleted };
       }
       await saveEntry(pending.current.entry, pending.current.operationId, original?.local_revision ?? 0);
-      if (!original && manual && params.title !== undefined)
-        router.dismissTo({ pathname: '/nutrition', params: { date: draft.date } });
+      if (!original && ((manual && (params.title !== undefined || preset)) || (params.date && params.date !== draft.date)))
+        router.dismissTo(params.origin === 'hydration' && draft.kind === 'beverage'
+          ? { pathname: '/hydration', params: { date: draft.date, origin: params.returnTo ?? '' } }
+          : { pathname: '/nutrition', params: { date: draft.date } });
       else goBack();
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Unos nije sačuvan. Pokušaj ponovo.');
@@ -188,11 +209,14 @@ function EditEntry({ beverage, manual }: { beverage: boolean; manual: boolean })
             onChange={(kind) => {
               setDirty(true);
               pending.current = null;
+              if (kind === draft.kind) return;
+              setSelected(undefined);
               setDraft((old) => ({
                 ...old,
+                ...(selected || water ? { title: '', quantity: '', protein: '', fat: '', carbs: '', energy: '' } : {}),
                 kind,
                 unit: kind === 'beverage' ? 'ml' : 'g',
-                source: old.source === 'water' ? 'estimate' : old.source,
+                source: selected || water ? 'estimate' : old.source,
               }));
             }}
           />
@@ -204,19 +228,33 @@ function EditEntry({ beverage, manual }: { beverage: boolean; manual: boolean })
           maxLength={120}
           placeholder={draft.kind === 'food' ? 'Npr. ovsene pahuljice' : 'Npr. mleko'}
         />
-        {draft.kind === 'food' && !original && draft.title.trim().length >= 2
-          ? findFoods(draft.title)
-              .slice(0, 3)
+        {!original && !selected && !water && draft.title.trim().length >= 2
+          ? findFoods(draft.title, draft.kind)
+              .slice(0, 5)
               .map((i) => (
                 <Link
                   key={i}
-                  icon="nutrition-outline"
-                  onPress={() => open('/details', { date: draft.date, meal: draft.meal, food: String(i) })}
+                  icon={draft.kind === 'beverage' ? 'water-outline' : 'nutrition-outline'}
+                  onPress={() => {
+                    const product = foods[i];
+                    const quantity = draft.quantity || (product[5] === null && !byPiece(product) ? '' : String(amountFor(product)));
+                    setSelected(product);
+                    setDraft(catalogDraft(product, draft, quantity));
+                    pending.current = null;
+                    setDirty(true);
+                    setError('');
+                  }}
                 >
-                  {foods[i][0] + ' · ' + foods[i][5] + ' kcal / ' + foods[i][1]}
+                  {foods[i][0] + ' · ' + (foods[i][5] === null ? 'Dopuni' : foods[i][5] + ' kcal / ' + basisText(foods[i]))}
                 </Link>
               ))
           : null}
+        {selected ? <Label muted>{sourceLabel(selected)} · {basisText(selected)}. {selected[6]?.source === 'density' ? 'Procena prema masi, oko 1 g po ml.' : selected[6]?.note}</Label> : null}
+        {!selected && !original && draft.kind === 'beverage' && !water ? (
+          <Link icon="search" onPress={() => open('/search', { date: draft.date, meal: draft.meal, kind: 'beverage', origin: params.origin ?? (beverage ? 'hydration' : 'nutrition'), returnTo: params.returnTo ?? '' })}>
+            Pretraži sve napitke
+          </Link>
+        ) : null}
         <Field
           label="Datum (GGGG-MM-DD)"
           placeholder="GGGG-MM-DD"
@@ -314,7 +352,7 @@ function EditEntry({ beverage, manual }: { beverage: boolean; manual: boolean })
             onChange={(v) => change('source', v)}
           />
           <Label muted style={{ fontSize: 12 }}>
-            Vrednosti sa deklaracije unosiš ručno. Proveri prepis pre čuvanja.
+            Pre čuvanja proveri vrednosti i jedinice na pakovanju.
           </Label>
           <Field
             label="Kalorije (kcal)"

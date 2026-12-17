@@ -16,6 +16,8 @@ export default function WeightScreen() {
     router.setParams({ view: 'weight' });
     router.replace({ pathname: '/training', params: date ? { date } : {} });
   }, [date, view]);
+  const [limit, show] = React.useState(25);
+  const [notes, showNotes] = React.useState(20);
   const summary = morningSummary(data.weights, localDate());
   const rows = data.weights
     .filter((row) => !row.deleted_at)
@@ -81,7 +83,7 @@ export default function WeightScreen() {
           Merenja
         </Title>
         {rows.length ? (
-          rows.slice(0, 100).map((row) => (
+          rows.slice(0, limit).map((row) => (
             <View
               key={row.id}
               style={{
@@ -124,13 +126,14 @@ export default function WeightScreen() {
         ) : (
           <Label muted>Dodaj prvo merenje i izaberi doba dana.</Label>
         )}
+        {rows.length > limit ? <Link onPress={() => show(limit + 25)}>Prikaži ranija merenja</Link> : null}
       </Card>
       {mode === 'personal' && personal.symptoms.some((row) => !row.deleted_at) ? (
         <Card>
           <Label style={styles.title}>Beleške o osećaju</Label>
           {personal.symptoms
             .filter((row) => !row.deleted_at)
-            .slice(-20)
+            .slice(-notes)
             .reverse()
             .map((row) => (
               <View key={row.id} style={{ gap: 3 }}>
@@ -138,6 +141,9 @@ export default function WeightScreen() {
                 <Label muted>{row.local_date} · lična beleška</Label>
               </View>
             ))}
+          {personal.symptoms.filter((row) => !row.deleted_at).length > notes ? (
+            <Link onPress={() => showNotes(notes + 20)}>Prikaži ranije beleške</Link>
+          ) : null}
         </Card>
       ) : null}
       <Link icon="chatbubble-outline" to="/ai-modal">

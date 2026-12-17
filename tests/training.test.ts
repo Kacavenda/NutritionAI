@@ -14,14 +14,14 @@ import {
 import { localDate } from '../src/domain/summary';
 
 test('catalog matches Serbian food names, quantities and serving units', () => {
-  assert.equal(foods.length, 233);
+  assert.ok(foods.length > 233);
   const [chicken] = findFoods('Belo meso');
-  assert.equal(foods[chicken][0], 'Pileća prsa, bez kože');
+  assert.equal(foods[chicken][0], 'Pileće belo meso bez kože');
   assert.deepEqual(portionFor(foods[chicken], 200), { energy: 202, protein: 46, carbs: 0, fat: 2 });
   assert.equal(portionFor(foods[findFoods('celo jaje')[0]], 2).energy, 122);
-  assert.equal(foods[findFoods('ovsene pahuljice')[0]][0], 'Zobene pahuljice');
+  assert.equal(foods[findFoods('ovsene pahuljice')[0]][0], 'Ovsene pahuljice');
   for (const food of foods)
-    assert.ok(food.slice(2).every((v) => typeof v === 'number' && Number.isFinite(v) && v >= 0));
+    assert.ok(food.slice(2, 6).every((v) => v === null || (typeof v === 'number' && Number.isFinite(v) && v >= 0)));
 });
 test('workouts validate weight, repetitions and optional RPE', () => {
   assert.deepEqual(parseSet('77,5', '8', '7.5'), { kg: 77.5, reps: 8, rpe: 7.5 });

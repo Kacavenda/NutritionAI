@@ -30,7 +30,7 @@ export default function Empty() {
           title="Dodaj napitak"
           secondary
           icon="water-outline"
-          onPress={() => open('/beverage', { date: day })}
+          onPress={() => open('/search', { date: day, kind: 'beverage' })}
         />
       </Card>
       <Link

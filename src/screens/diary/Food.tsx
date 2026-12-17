@@ -1,8 +1,13 @@
-import React, { useState } from 'react';
-import { View } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { Linking, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { randomUUID } from 'expo-crypto';
-import { foods, findFoods, portionFor } from '../../catalog/foods';
+import {
+  foods, findFoods, portionFor, amountFor, basisText, byPiece, catalogDraft, isDrink, sourceLabel,
+  fold, type Filter, type Food,
+} from '../../catalog/foods';
+import { useAI } from '../../ai/AIProvider';
+import { getSupabaseClient } from '../../config/supabase';
 import { useApp } from '../../state/AppProvider';
 import { useTraining } from '../../training/TrainingProvider';
 import { dailySummary } from '../../domain/summary';
@@ -29,164 +34,222 @@ import {
   Amount,
 } from '../../components/JournalUI';
 
+const filters: Filter[] = ['all', 'food', 'beverage'];
+const energy = (n: number | null) => n === null ? 'Nepoznato' : fmt(n, 2) + ' kcal';
+const grams = (n: number | null) => n === null ? '–' : fmt(n, 2) + ' g';
+const macroLine = (f: Food) => f[5] === null ? 'Dodaj podatke sa pakovanja ili iz recepta' :
+  'P ' + grams(f[2]) + ' · UH ' + grams(f[3]) + ' · M ' + grams(f[4]);
+
 function useFood() {
-  const { date, meal = '', food } = useLocalSearchParams<{ date?: string; meal?: string; food?: string }>();
+  const { date, meal = '', food, kind, origin, returnTo } = useLocalSearchParams<{
+    date?: string; meal?: string; food?: string; kind?: string; origin?: string; returnTo?: string;
+  }>();
   const day = dayOrToday(date);
   const current = food && /^\d+$/.test(food) ? foods[Number(food)] : undefined;
-  return { day, meal, current, params: { date: day, meal }, food: food ?? '' };
+  const hydration = origin === 'hydration';
+  const params = { date: day, meal, origin: hydration ? 'hydration' : 'nutrition', returnTo: returnTo ?? '' };
+  return { day, meal, current, params, hydration, kind, food: food ?? '' };
+}
+
+const favorites = ['Pileće belo meso bez kože', 'Beli pirinač (pre kuvanja)', 'Ovsene pahuljice', 'Celo jaje (M)', 'Banana'];
+const popularDrinks = ['Voda', 'Moja Kravica sveže mleko 2,8%', 'Običan jogurt', 'Coca-Cola Zero Sugar',
+  'Monster Energy Ultra White (Zero Sugar)', 'Powerade Mountain Blast', 'Aqua Viva Sport HydroActive breskva',
+  '’z bregov Protein šejk keks 300 ml', 'Imlek Impact Protein šejk vanila 300 ml'];
+
+type Recipe = {
+  id: string;
+  name: string;
+  saved_meal_items: { name_snapshot: string; quantity: number; quantity_unit: string; sort_order: number }[];
+};
+const recipeUnits: Record<string, string> = { scoop: 'mer.', piece: 'kom.', serving: 'porc.', tablet: 'tabl.' };
+
+function SavedMeals({ query }: { query: string }) {
+  const { mode, personal } = useApp();
+  const { session } = useAI();
+  const owner = mode === 'personal' && session?.user.id === personal.ai.ownerId ? session?.user.id : undefined;
+  const [result, setResult] = useState<{ owner: string; recipes: Recipe[] }>();
+  const [expanded, expand] = useState('');
+  useEffect(() => {
+    const client = getSupabaseClient();
+    if (!owner || !client) return;
+    const controller = new AbortController();
+    void client.from('saved_meals')
+      .select('id,name,saved_meal_items(name_snapshot,quantity,quantity_unit,sort_order)')
+      .eq('user_id', owner).is('deleted_at', null).is('saved_meal_items.deleted_at', null)
+      .abortSignal(controller.signal).then(({ data }) => {
+        if (!controller.signal.aborted && Array.isArray(data)) setResult({ owner, recipes: data });
+      });
+    return () => controller.abort();
+  }, [owner]);
+  if (!owner || result?.owner !== owner) return null;
+  return result.recipes.filter((r) => fold(r.name).includes(fold(query))).map((r) => (
+    <View key={r.id}>
+      <Row name={r.name} icon="book-outline" detail="Sačuvan recept"
+        onPress={() => expand(expanded === r.id ? '' : r.id)} />
+      {expanded === r.id ? (
+        <View style={{ gap: 8 }}>
+          {[...r.saved_meal_items].sort((a, b) => a.sort_order - b.sort_order).map((item) => (
+            <Label key={item.sort_order}>
+              {fmt(item.quantity)} {recipeUnits[item.quantity_unit] ?? item.quantity_unit} · {item.name_snapshot}
+            </Label>
+          ))}
+          <Hint>Pregled recepta ne dodaje sastojke u dnevnik.</Hint>
+        </View>
+      ) : null}
+    </View>
+  ));
 }
 export function Search() {
-  const { params } = useFood();
+  const { params, kind, hydration } = useFood();
   const [query, set] = useState('');
   const [limit, more] = useState(10);
-  const matches = findFoods(query);
-  const suggested = ['Pileća prsa, bez kože', 'Riža', 'Zobene pahuljice', 'Cijelo jaje', 'Banana'];
-  const list = query.trim()
-    ? matches.slice(0, limit)
-    : [...new Set([...suggested.map((title) => foods.findIndex((f) => f[0] === title)), ...matches])]
-        .filter((i) => i >= 0)
-        .slice(0, limit);
+  const [filter, select] = useState<Filter>(kind === 'beverage' ? 'beverage' : kind === 'food' ? 'food' : 'all');
+  const drinks = filter === 'beverage';
+  const matches = findFoods(query, filter);
+  const suggested = drinks ? popularDrinks : filter === 'food' ? favorites : [...favorites, ...popularDrinks];
+  const list = query.trim() ? matches.slice(0, limit) :
+    [...new Set([...suggested.map((title) => foods.findIndex((f) => f[0] === title)), ...matches])]
+      .filter((i) => i >= 0).slice(0, limit);
   return (
     <Page
       keyboard
       tag="Novi unos"
-      title="Pretraga namirnica"
-      sub="Izaberi namirnicu za automatski obračun."
+      title={drinks ? "Pretraga napitaka" : "Pretraga namirnica"}
+      sub={drinks ? "Izaberi napitak i unesi koliko si popio." : "Izaberi namirnicu za automatski obračun."}
       backTitle="Odustani"
-      fallback="/nutrition"
+      fallback={hydration ? '/hydration' : '/nutrition'}
       footer={
-        <Cta
-          title="Otvori ručni unos"
-          icon="create-outline"
-          onPress={() => open('/manual', { ...params, title: query })}
-        />
+        <Cta title="Otvori ručni unos" icon="create-outline"
+          onPress={() => open('/manual', { ...params, title: query, kind: drinks ? 'beverage' : 'food' })} />
       }
     >
       <Card hero style={dense}>
+        <Segments options={['Sve', 'Hrana', 'Napici']} index={filters.indexOf(filter)}
+          choose={(i) => { select(filters[i]); more(10); }} />
         <Field
           label="Naziv"
-          placeholder="Npr. belo meso"
+          placeholder={drinks ? 'Npr. Monster Ultra White' : 'Npr. belo meso'}
           value={query}
-          onChangeText={(v) => {
-            set(v);
-            more(10);
-          }}
+          onChangeText={(v) => { set(v); more(10); }}
           maxLength={100}
           autoCorrect={false}
           clearButtonMode="while-editing"
         />
         <View>
+          {!drinks ? <SavedMeals query={query} /> : null}
           {list.map((i) => {
             const f = foods[i];
             return (
               <Row
                 key={i}
-                icon="nutrition-outline"
+                icon={isDrink(f) ? 'water-outline' : 'nutrition-outline'}
                 name={f[0]}
-                detail={f[1] + ' · P ' + fmt(f[2]) + ' g · UH ' + fmt(f[3]) + ' g · M ' + fmt(f[4]) + ' g'}
-                value={fmt(f[5]) + ' kcal'}
+                detail={basisText(f) + ' · ' + macroLine(f)}
+                value={f[5] === null ? 'Dopuni' : energy(f[5])}
                 onPress={() => open('/details', { ...params, food: String(i) })}
               />
             );
           })}
         </View>
-        {!list.length ? <Hint>Nema rezultata. Promeni naziv ili otvori ručni unos.</Hint> : null}
+        {!list.length ? <Hint>Nema pojedinačnih proizvoda za ovaj naziv. Promeni pretragu ili otvori ručni unos.</Hint> : null}
         <View style={split}>
-          <Hint>
-            {matches.length} od {foods.length} · iz tabele
-          </Hint>
+          <Hint>Prikazano {list.length} od {matches.length}</Hint>
           {matches.length > limit ? <Link onPress={() => more(limit + 20)}>Prikaži još</Link> : null}
         </View>
       </Card>
       <Card>
-        <Title icon="help-circle-outline">Nemaš je na listi?</Title>
-        <Hint>Unesi količinu i način pripreme u razgovoru da bi asistent mogao da proceni vrednosti.</Hint>
+        <Title icon="help-circle-outline">Nema na listi?</Title>
+        <Hint>U razgovoru navedi naziv, količinu i način pripreme za procenu vrednosti.</Hint>
         <Button secondary title="Pitaj AI za procenu" icon="pulse" onPress={() => open('/ai-modal')} />
       </Card>
-      <Link icon="cafe-outline" onPress={() => open('/beverage', params)}>
+      {!drinks ? <Link icon="cafe-outline" onPress={() => { select('beverage'); set(''); more(10); }}>
         Dodaj napitak
-      </Link>
+      </Link> : null}
     </Page>
   );
 }
 
+function guidance(food: Food) {
+  const info = food[6];
+  if (info?.note) return info.note;
+  switch (info?.source) {
+    case 'water': return 'Ova količina ulazi i u običnu vodu i u ukupnu tečnost.';
+    case 'label': return 'Vrednosti iz objavljene deklaracije. Proveri da li odgovaraju tvom pakovanju.';
+    case 'density': return 'Približan obračun za ml prema vrednostima na 100 g. Računamo oko 1 g po ml.';
+    case 'estimate': return 'Procena za ovu varijantu. Sastav može da se razlikuje od tvog pakovanja.';
+    case 'tablet': return 'Proveri da li deklaracija navodi jednu tabletu ili više njih. Sastav nije potvrđen.';
+    case 'manual': return 'Nemamo pouzdane vrednosti. Dopuni ih prema pakovanju ili receptu. Nepoznate vrednosti ostaju prazne.';
+    default: return 'Procena iz tabele namirnica. Proveri način pripreme.';
+  }
+}
+
 export function Details() {
   const { current: f, params, food } = useFood();
+  const [error, fail] = useState('');
   if (!f) return <Search />;
+  const missing = f[5] === null;
+  const drink = isDrink(f);
   return (
     <Page
-      tag="Detalji namirnice"
+      tag={drink ? 'Detalji napitka' : 'Detalji namirnice'}
       title={f[0]}
-      sub={'Tabela namirnica · ' + f[1]}
+      sub={'Vrednosti za ' + basisText(f)}
       fallback="/search"
-      footer={<Cta icon="add" title="Izaberi količinu" onPress={() => open('/entry', { ...params, food })} />}
+      footer={<Cta icon="add" title={missing ? 'Dopuni podatke' : 'Izaberi količinu'}
+        onPress={() => open(missing ? '/manual' : '/entry', { ...params, food })} />}
     >
       <Card hero>
-        <Title icon="flame-outline" end={<Badge icon="grid-outline">Iz tabele</Badge>}>
+        <Title icon="flame-outline" end={<Badge icon="grid-outline">{sourceLabel(f)}</Badge>}>
           Energija
         </Title>
-        <Metric unit="kcal">{fmt(f[5])}</Metric>
+        {missing ? <Hint>Nema potvrđenih nutritivnih vrednosti.</Hint> : <Metric unit="kcal">{fmt(f[5]!, 2)}</Metric>}
         <View>
-          {['Proteini', 'Ugljeni hidrati', 'Masti'].map((label, i) => (
-            <Row
-              key={label}
-              name={label}
-              value={fmt(Number(f[2 + i]), 2) + ' g'}
-              icon={i === 0 ? 'barbell-outline' : i === 1 ? 'leaf-outline' : 'water-outline'}
-            />
+          {[f[2], f[3], f[4]].map((value, i) => (
+            <Row key={i} name={['Proteini', 'Ugljeni hidrati', 'Masti'][i]} value={grams(value)}
+              icon={i === 0 ? 'barbell-outline' : i === 1 ? 'leaf-outline' : 'water-outline'} />
           ))}
         </View>
       </Card>
       <Card>
         <Title icon="book-outline">Izvor podataka</Title>
-        <Hint>
-          Lista namirnica · vrednosti za {f[1]}. Proveri da li način pripreme odgovara tvojoj porciji.
-        </Hint>
-        <Hint>Vitamini i minerali nisu navedeni u ovoj tabeli.</Hint>
-        <Link icon="search" onPress={() => back('/search')}>
-          Izaberi drugu namirnicu
-        </Link>
+        <Hint>{guidance(f)}</Hint>
+        {f[6]?.links?.map((url) => (
+          <Link key={url} icon="open-outline"
+            onPress={() => void Linking.openURL(url).catch(() => fail('Ne mogu da otvorim izvor. Proveri vezu.'))}>
+            {new URL(url).hostname.replace(/^www\./, '')}
+          </Link>
+        ))}
+        {error ? <Notice>{error}</Notice> : null}
+        <Link icon="search" onPress={() => back('/search')}>Izaberi drugi proizvod</Link>
       </Card>
     </Page>
   );
 }
 
 export function Portion() {
-  const { current: f, day, params, meal } = useFood();
+  const { current: f, day, params, meal, food, hydration } = useFood();
   const { mode, saveEntry, busy } = useApp();
-  const [qty, change] = useState(f?.[1] === '100g' ? '100' : '1');
+  const [qty, change] = useState(f ? String(amountFor(f)) : '');
   const [label, name] = useState(meal);
   const [error, fail] = useState('');
   const [id] = useState(() => randomUUID());
   const [op] = useState(() => randomUUID());
   if (!f) return <Search />;
-  const byGram = f[1] === '100g';
+  const drink = isDrink(f);
+  const piece = byPiece(f);
   const amount = Number(qty.replace(',', '.'));
-  const good = amount > 0 && Number.isFinite(amount) && (byGram || Number.isInteger(amount));
+  const good = amount > 0 && Number.isFinite(amount) && (!piece || Number.isInteger(amount));
   const macros = portionFor(f, good ? amount : 0);
+  const unitLabel = drink ? 'Količina u mililitrima' : piece ? 'Broj komada' : 'Količina u gramima';
   const submit = async () => {
     try {
       decimal(qty, 'Količina', false);
-      if (!good) throw Error(byGram ? 'Upiši gramažu.' : 'Upiši ceo broj komada.');
-      const values = byGram ? portionFor(f, 100) : macros;
-      const entry = buildEntry(
-        {
-          ...draftFor(undefined, day),
-          title: f[0],
-          unit: byGram ? 'g' : 'portion',
-          basis: byGram ? '100' : 'portion',
-          meal: label,
-          quantity: qty,
-          source: 'estimate',
-          energy: String(values.energy),
-          protein: String(values.protein),
-          carbs: String(values.carbs),
-          fat: String(values.fat),
-        },
-        id,
-      );
-      await saveEntry(entry, op, 0);
-      router.dismissTo({ pathname: '/nutrition', params: { date: day } });
+      if (!good) throw Error(piece ? 'Upiši ceo broj komada.' : 'Upiši količinu veću od nule.');
+      const draft = catalogDraft(f, { ...draftFor(undefined, day), meal: label }, qty);
+      await saveEntry(buildEntry(draft, id), op, 0);
+      router.dismissTo(hydration && drink
+        ? { pathname: '/hydration', params: { date: day, origin: params.returnTo } }
+        : { pathname: '/nutrition', params: { date: day } });
     } catch (e) {
       fail(e instanceof Error ? e.message : 'Unos nije sačuvan.');
     }
@@ -194,82 +257,58 @@ export function Portion() {
   return (
     <Page
       keyboard
-      title="Novi unos"
-      tag="Dnevnik ishrane"
+      title={drink ? 'Novi napitak' : 'Novi unos'}
+      tag={drink ? 'Hidratacija' : 'Dnevnik ishrane'}
       sub="Vrednosti se menjaju sa količinom."
       backTitle="Odustani"
-      fallback="/nutrition"
+      fallback={hydration ? '/hydration' : '/nutrition'}
       footer={
         <View style={{ gap: 6 }}>
           {error ? <Notice>{error}</Notice> : null}
-          <Cta
-            title="Sačuvaj unos"
-            disabled={busy || mode === 'demo'}
-            icon="checkmark"
-            onPress={() => void submit()}
-          />
+          <Cta title={drink ? 'Sačuvaj napitak' : 'Sačuvaj unos'} disabled={busy || mode === 'demo'}
+            icon="checkmark" onPress={() => void submit()} />
         </View>
       }
     >
       {mode === 'demo' ? <ModeNotice /> : null}
       <Card style={dense}>
-        <Segments
-          index={0}
-          options={['Hrana', 'Napitak']}
+        <Segments index={drink ? 1 : 0} options={['Hrana', 'Napitak']}
           choose={(i) => {
-            if (i) open('/beverage', params);
-          }}
-        />
-        <Row
-          first
-          icon="nutrition-outline"
-          name={f[0]}
-          detail={'Iz tabele namirnica · ' + dateText(day)}
-          onPress={() => open('/search', params)}
-        />
-        <Field
-          label="Obrok (opciono)"
-          placeholder="Npr. Ručak"
-          value={label}
-          onChangeText={name}
-          maxLength={60}
-        />
-        <Title icon="scale-outline">{byGram ? 'Količina u gramima' : 'Broj komada'}</Title>
-        <Amount
-          label={byGram ? 'Količina u gramima' : 'Broj komada'}
-          value={qty}
-          change={change}
-          step={byGram ? 25 : 1}
-          min={1}
-        />
+            if (i !== Number(drink)) open('/search', { ...params, meal: label, kind: i ? 'beverage' : 'food' });
+          }} />
+        <Row first icon={drink ? 'water-outline' : 'nutrition-outline'} name={f[0]}
+          detail={basisText(f) + ' · ' + dateText(day)}
+          onPress={() => open('/search', { ...params, meal: label, kind: drink ? 'beverage' : 'food' })} />
+        <Field label="Obrok (opciono)" placeholder="Npr. Ručak" value={label} onChangeText={name} maxLength={60} />
+        <Title icon={drink ? 'water-outline' : 'scale-outline'}>{unitLabel}</Title>
+        <Amount label={unitLabel} value={qty} change={change} step={piece ? 1 : drink ? 50 : 25} min={1} />
+        {drink ? (
+          <View style={split}>
+            {[250, 330, 500, 750].map((ml) => (
+              <Link key={ml} onPress={() => change(String(ml))}>{ml + ' ml'}</Link>
+            ))}
+          </View>
+        ) : null}
       </Card>
       <Card hero>
-        <Title
-          icon="flame-outline"
-          end={
-            <Badge good icon="grid-outline">
-              Iz tabele
-            </Badge>
-          }
-        >
+        <Title icon="flame-outline" end={<Badge icon="grid-outline">{sourceLabel(f)}</Badge>}>
           Nutritivne vrednosti
         </Title>
-        <Metric unit="kcal">{good ? fmt(macros.energy, 2) : '–'}</Metric>
+        <Metric unit="kcal">{good && macros.energy !== null ? fmt(macros.energy, 2) : '–'}</Metric>
         <View style={split}>
           {[macros.protein, macros.carbs, macros.fat].map((v, i) => (
             <View key={i} style={{ gap: 4 }}>
               <Hint>{['Proteini', 'Uglj. hidrati', 'Masti'][i]}</Hint>
-              <Label style={{ fontWeight: '600' }}>{good ? fmt(v, 2) : '–'} g</Label>
+              <Label style={{ fontWeight: '600' }}>{good ? grams(v) : '–'}</Label>
             </View>
           ))}
         </View>
-        <Hint>Obračun za unetu količinu. Vrednosti iz tabele se čuvaju kao procena.</Hint>
+        <Hint>{guidance(f)}</Hint>
+        {drink && good && f[6]?.source !== 'water' ? <Hint>{fmt(amount)} ml ulazi u ukupnu tečnost.</Hint> : null}
       </Card>
       <View style={split}>
-        <Link icon="information-circle-outline" onPress={() => back('/search')}>
-          Detalji namirnice
-        </Link>
-        <Link icon="create-outline" onPress={() => open('/manual', { ...params, title: f[0] })}>
+        <Link icon="information-circle-outline" onPress={() => back('/search')}>Detalji</Link>
+        <Link icon="create-outline" onPress={() => open('/manual', { ...params, meal: label, food, quantity: qty })}>
           Ručni unos
         </Link>
       </View>

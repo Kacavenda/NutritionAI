@@ -152,7 +152,7 @@ function fixtures() {
     buildEntry(
       {
         ...draftFor(undefined, day),
-        title: 'Riža',
+        title: 'Beli pirinač (pre kuvanja)',
         quantity: '100',
         meal: 'Ručak',
         energy: '353',

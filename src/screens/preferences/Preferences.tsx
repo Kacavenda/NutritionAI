@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { View, Switch } from 'react-native';
 import { useApp } from '../../state/AppProvider';
+import { sortedHistory } from '../../training/model';
 import { useTraining } from '../../training/TrainingProvider';
 import { useJournalSync } from '../../sync/JournalSync';
 import { localDate, dailySummary } from '../../domain/summary';
@@ -142,7 +143,7 @@ export function Notifications() {
   const latest = data.weights
     .filter((w) => !w.deleted_at && w.period === 'morning')
     .sort((a, b) => b.measured_at.localeCompare(a.measured_at))[0];
-  const active = training.active ?? training.history[0];
+  const active = training.active ?? sortedHistory(training.history)[0];
   const hasAlert = choices.alerts && ['conflict', 'denied', 'offline'].includes(state);
   return (
     <Page
@@ -176,7 +177,7 @@ export function Notifications() {
               name={training.active ? 'Trening u toku' : 'Poslednji trening'}
               icon="barbell-outline"
               detail={active.name + ' · ' + dateText(active.day)}
-              to={training.active ? '/session' : '/log'}
+              onPress={() => training.active ? open('/session') : open('/finish', { id: active.id })}
             />
           ) : null}
           {latest ? (

@@ -4,10 +4,17 @@ import { localDate } from '../domain/summary';
 import { freshTraining, type Training } from './model';
 import { useApp } from '../state/AppProvider';
 import { Alert } from 'react-native';
-type Store = { data: Training; save: (patch: Partial<Training>) => boolean };
+type Store = {
+  question: string;
+  prepareQuestion: (value: string) => void;
+  data: Training;
+  save: (patch: Partial<Training>) => boolean;
+};
 const TrainingContext = createContext<Store | null>(null);
 export function TrainingProvider({ children }: React.PropsWithChildren) {
   const { mode } = useApp();
+  // Only a user-initiated handoff to the chat composer. Never persist a draft or put it in a URL.
+  const [question, prepareQuestion] = useState('');
   const demo = mode === 'demo';
   const key = 'nutritionai-training-v1-' + (demo ? 'demo' : 'personal');
   const read = () => {
@@ -35,7 +42,13 @@ export function TrainingProvider({ children }: React.PropsWithChildren) {
       return false;
     }
   };
-  return <TrainingContext.Provider value={{ data: record.data, save }}>{children}</TrainingContext.Provider>;
+  return (
+    <TrainingContext.Provider
+      value={{ data: record.data, save, question: mode === 'personal' ? question : '', prepareQuestion }}
+    >
+      {children}
+    </TrainingContext.Provider>
+  );
 }
 export function useTraining() {
   const store = useContext(TrainingContext);

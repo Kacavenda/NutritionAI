@@ -15,6 +15,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useApp } from '../state/AppProvider';
+import { useTraining } from '../training/TrainingProvider';
 import { useAI } from '../ai/AIProvider';
 import { OrbMark } from '../components/AIOrb';
 import { Atmosphere } from '../components/Atmosphere';
@@ -189,9 +190,13 @@ function ActionCard({ receipt, turnId }: { receipt: ActionReceipt; turnId: strin
 export default function AIChatScreen({ modal = false }: { modal?: boolean }) {
   const { personal, colors, mode, applyAI } = useApp();
   const ai = useAI();
-  const { insight: insightId } = useLocalSearchParams<{ insight?: string }>();
+  const { insight: insightId, training } = useLocalSearchParams<{ insight?: string; training?: string }>();
+  const { question, prepareQuestion } = useTraining();
   const [focused, setFocused] = useState(false);
-  const [draft, setDraft] = useState('');
+  const [draft, setDraft] = useState(() => modal && training === '1' && mode === 'personal' ? question : '');
+  useEffect(() => {
+    if (modal && training === '1') prepareQuestion('');
+  }, [modal, prepareQuestion, training]);
   const [limit, setLimit] = useState(40);
   const scroll = useRef<ScrollViewInstance>(null);
   const turns = mode==='personal'?personal.ai.turns:[];

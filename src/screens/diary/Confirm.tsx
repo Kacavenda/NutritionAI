@@ -4,6 +4,7 @@ import { useLocalSearchParams } from 'expo-router';
 import { randomUUID } from 'expo-crypto';
 import { useApp } from '../../state/AppProvider';
 import { buildEntry, decimal, draftFor } from '../../domain/journal';
+import { isWholeItem } from '../../catalog/foods';
 import { canonical } from '../../sync/records';
 import { Page, Amount, Hint, Title, Row, Cta, back, fmt } from '../../components/JournalUI';
 import { Card, Button, Notice, Label } from '../../components/ui';
@@ -22,7 +23,7 @@ export default function Confirm() {
     amount > 0 &&
     row &&
     mode === 'personal' &&
-    (row.title !== 'Cijelo jaje' || row.unit !== 'portion' || Number.isInteger(amount));
+    (!isWholeItem(row.title) || row.unit !== 'portion' || Number.isInteger(amount));
   const scale = (value: number | null) =>
     value === null ? '' : String(Math.round(value * ratio * 1000) / 1000);
   const submit = async () => {

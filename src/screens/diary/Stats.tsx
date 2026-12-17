@@ -57,10 +57,15 @@ export function Macros({ day }: { day: string }) {
 }
 export function Stats({ macros = false }: { macros?: boolean }) {
   const { data, goals, colors } = useApp();
-  const { date, metric } = useLocalSearchParams<{ date?: string; metric?: string }>();
+  const { date, metric, origin } = useLocalSearchParams<{
+    date?: string;
+    metric?: string;
+    origin?: string;
+  }>();
   const day = dayOrToday(date);
   const [type, choose] = useState(metric === '4' ? 4 : macros ? 1 : 0);
   const [period, range] = useState(0);
+  const [selected, select] = useState<string>();
   const days = period ? 30 : 7;
   const key = (['energy', 'protein', 'carbs', 'fat', 'fluids'] as const)[type];
   const name = ['Kalorije', 'Proteini', 'Ugljeni hidrati', 'Masti', 'Tečnosti'][type];
@@ -70,6 +75,7 @@ export function Stats({ macros = false }: { macros?: boolean }) {
     if (key === 'fluids') return sum.fluidMl ? [{ day, value: sum.fluidMl }] : [];
     return sum.count && !sum[key].missing ? [{ day, value: sum[key].known }] : [];
   });
+  const selectedDay = series.find((v) => v.day === selected)?.day ?? series.at(-1)?.day ?? day;
   const avg = series.length ? series.reduce((total, item) => total + item.value, 0) / series.length : null;
   const goal = goals[key];
   return (
@@ -80,20 +86,40 @@ export function Stats({ macros = false }: { macros?: boolean }) {
       fallback="/nutrition"
       footer={
         <Cta
-          title="Otvori dnevnik"
+          title={type === 4 ? 'Otvori hidrataciju' : 'Otvori dnevnik'}
           icon="book-outline"
-          onPress={() => router.dismissTo({ pathname: '/nutrition', params: { date: day } })}
+          onPress={() =>
+            router.dismissTo({
+              pathname: type === 4 ? '/hydration' : '/nutrition',
+              params:
+                type === 4 ? { date: selectedDay, origin: origin ?? 'nutrition' } : { date: selectedDay },
+            })
+          }
         />
       }
     >
-      <Segments options={['7 dana', '30 dana']} index={period} choose={range} />
-      <Segments options={['kcal', 'P', 'UH', 'M', 'ml']} index={type} choose={choose} />
+      <Segments
+        options={['7 dana', '30 dana']}
+        index={period}
+        choose={(i) => {
+          range(i);
+          select(undefined);
+        }}
+      />
+      <Segments
+        options={['kcal', 'P', 'UH', 'M', 'ml']}
+        index={type}
+        choose={(i) => {
+          choose(i);
+          select(undefined);
+        }}
+      />
       <Card hero>
         <Title icon="analytics-outline" end={<Badge>Prosek</Badge>}>
           {name}
         </Title>
         <Metric unit={unit}>{avg === null ? '–' : fmt(avg)}</Metric>
-        <Trend key={key + period} title={name} unit={unit} samples={series} />
+        <Trend key={key + period + day} onPoint={select} title={name} unit={unit} samples={series} />
         <Hint>
           Potpuni dani · {series.length}/{days}.{' '}
           {series.length > 1
@@ -116,15 +142,15 @@ export function Stats({ macros = false }: { macros?: boolean }) {
       </Card>
       <Card style={dense}>
         <Title icon="calendar-outline" end={<Link to="/goals">Ciljevi</Link>}>
-          {day === localDate() ? 'Danas' : dateText(day)}
+          {selectedDay === localDate() ? 'Danas' : dateText(selectedDay)}
         </Title>
-        <Macros day={day} />
+        <Macros day={selectedDay} />
       </Card>
       <Button
         title="Vitamini i minerali"
         icon="leaf-outline"
         secondary
-        onPress={() => open('/micros', { date: day })}
+        onPress={() => open('/micros', { date: selectedDay })}
       />
     </Page>
   );
@@ -256,7 +282,8 @@ export function Nutrient() {
   const day = dayOrToday(params.date),
     name = nutrientList.includes(params.name ?? '') ? params.name! : 'Magnezijum';
   const rows = mode === 'personal' ? entries : [];
-  const val = known(rows, name, day);
+  const [selectedDay, select] = useState(day);
+  const val = known(rows, name, selectedDay);
   const series = Array.from({ length: 7 }, (_, i) => shiftDay(day, i - 6)).flatMap((day) => {
     const v = known(rows, name, day);
     return v.amount === null ? [] : [{ day, value: v.amount }];
@@ -265,21 +292,27 @@ export function Nutrient() {
     <Page
       tag="Mikronutrijenti"
       title={name}
-      sub={dateText(day) + ' · Dnevni unos'}
+      sub={dateText(selectedDay) + ' · Dnevni unos'}
       fallback="/micros"
       footer={
-        <Cta title="Nazad na dnevnik" icon="book-outline" onPress={() => router.dismissTo('/nutrition')} />
+        <Cta
+          title="Nazad na dnevnik"
+          icon="book-outline"
+          onPress={() => router.dismissTo({ pathname: '/nutrition', params: { date: selectedDay } })}
+        />
       }
     >
       <Card hero>
         <Title icon="leaf-outline">Poznati zbir</Title>
-        <Metric unit={val.amount === null ? '' : 'mg'}>{val.amount === null ? '–' : fmt(val.amount, 2)}</Metric>
+        <Metric unit={val.amount === null ? '' : 'mg'}>
+          {val.amount === null ? '–' : fmt(val.amount, 2)}
+        </Metric>
         <Hint>
           {val.amount === null
             ? 'Nema upisanih vrednosti za izabrani dan.'
             : val.available + ' od ' + val.count + ' unosa sadrži ovu vrednost.'}
         </Hint>
-        {series.length >= 2 ? <Trend samples={series} title={name} unit="mg" /> : null}
+        {series.length >= 2 ? <Trend onPoint={select} samples={series} title={name} unit="mg" /> : null}
       </Card>
       <Card>
         <Title icon="information-circle-outline">Potpunost podataka</Title>
