@@ -127,6 +127,7 @@ function PersonalProfile() {
         </View>
         {num('reference_start_weight_kg')}
         <Hint>Početna referenca ne ulazi u jutarnji prosek.</Hint>
+        <Link to="/calorie-calculator" icon="calculator-outline">Kalkulator kalorija</Link>
       </Card>
       <Link to="/ai-settings" icon="shield-checkmark-outline">
         AI kontekst i privatnost

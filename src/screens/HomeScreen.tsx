@@ -1,3 +1,6 @@
+import { useGoalPlan } from '../state/useGoalPlan';
+import { DaySwitch } from './DaySwitch';
+import { useTraining } from '../training/TrainingProvider';
 import React, { useEffect, useState } from 'react';
 import { AppState, Pressable, View, useWindowDimensions } from 'react-native';
 import { router } from 'expo-router';
@@ -11,7 +14,8 @@ import { dailySummary, localDate, morningSummary, number, weekDates } from '../d
 import { Link, split } from '../components/JournalUI';
 
 export default function HomeScreen() {
-  const { colors, data, mode, goals } = useApp();
+  const { colors, data, mode } = useApp();
+  const { data: local } = useTraining();
   const { width, height } = useWindowDimensions();
   const [cardWidth, setCardWidth] = useState(0);
   const [today, setToday] = useState(localDate());
@@ -31,7 +35,8 @@ export default function HomeScreen() {
       sub.remove();
     };
   }, [today]);
-  const summary = dailySummary(data.consumption, selected);
+  const { goals, type } = useGoalPlan()(selected);
+  const summary = dailySummary(data.consumption, selected, local.doses);
   const weight = morningSummary(data.weights, selected);
   const remaining = goals.energy === null ? null : goals.energy - summary.energy.known;
   // Size against the actual card (including safe-area/page padding), not a device model.
@@ -146,7 +151,7 @@ export default function HomeScreen() {
           <Label style={[styles.title, { flex: 1 }]}>
             {selected === today ? 'Kalorije danas' : 'Dnevne kalorije'}
           </Label>
-          {goals.energy && !summary.energy.missing ? (
+          {type ? <DaySwitch key={selected} day={selected} /> : goals.energy && !summary.energy.missing ? (
             <Label style={[typography.caption, { color: colors.accent }]}>
               {number((summary.energy.known / goals.energy) * 100)}% cilja
             </Label>
@@ -156,6 +161,7 @@ export default function HomeScreen() {
           <CalorieRing
             value={summary.energy.known}
             goal={goals.energy}
+            showPercentage={!!type}
             size={ringSize}
             incomplete={summary.energy.missing > 0}
           />
@@ -273,7 +279,7 @@ export default function HomeScreen() {
                 testID={`macro-label-${macro.short}`}
                 numberOfLines={1}
                 adjustsFontSizeToFit
-                minimumFontScale={0.85}
+                minimumFontScale={0.73}
                 maxFontSizeMultiplier={1.2}
                 style={{
                   fontSize: compact ? 11 : 12,
@@ -301,7 +307,7 @@ export default function HomeScreen() {
                   ? '?'
                   : number(macro.amount.known)}
                 <Label muted style={{ fontSize: 10, fontWeight: '400' }}>
-                  {macro.goal === null ? ' g' : ` / ${macro.goal} g`}
+                  {macro.goal === null ? ' g' : ` / ${number(macro.goal, Number.isInteger(macro.goal) ? 0 : 1)} g`}
                 </Label>
               </Label>
               <Meter

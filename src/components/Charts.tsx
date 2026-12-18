@@ -45,11 +45,13 @@ export function CalorieRing({
   goal,
   size,
   incomplete = false,
+  showPercentage = false,
 }: {
   value: number;
   goal: number | null;
   size: number;
   incomplete?: boolean;
+  showPercentage?: boolean;
 }) {
   const { colors } = useApp();
   const id = usePaintId();
@@ -103,7 +105,7 @@ export function CalorieRing({
           maxFontSizeMultiplier={1.1}
           style={{ fontSize: size < 132 ? 10 : 12, lineHeight: 16 }}
         >
-          {incomplete ? 'Poznati zbir' : 'Uneto'}
+          {incomplete ? 'Poznati zbir' : showPercentage && goal ? 'Uneto · ' + number(value * 100 / goal) + '%' : 'Uneto'}
         </Label>
         <Label
           numberOfLines={1}

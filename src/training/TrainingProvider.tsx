@@ -1,3 +1,4 @@
+import { scheduleFrom } from '../domain/adherence';
 import React, { createContext, useContext, useState, useRef } from 'react';
 import { readDevice, writeDevice } from '../storage/device';
 import { localDate } from '../domain/summary';
@@ -45,7 +46,9 @@ export function TrainingProvider({ children }: React.PropsWithChildren) {
       }
       // A legacy empty session must not intercept the selected plan's Start button.
       if (data.active && !data.active.moves.length && !hasWorkoutData(data.active)) data.active = undefined;
-      return { data, failed: false };
+      const migrate = !demo && !!data.supplements?.length && !data.routineHistory;
+      if (migrate) data.routineHistory = scheduleFrom([], data.supplements!, localDate());
+      return { data, failed: false, migrationSource: migrate ? raw : undefined };
     } catch {
       return { data: empty, failed: true };
     }
@@ -75,6 +78,18 @@ export function TrainingProvider({ children }: React.PropsWithChildren) {
       return false;
     }
   };
+  // Start observing a pre-existing schedule today. Earlier dates are unknown.
+  React.useEffect(() => {
+    if (!record.migrationSource || stores.current[key] !== record) return;
+    try {
+      if (readDevice(key) === record.migrationSource) {
+        const original = JSON.parse(record.migrationSource);
+        writeDevice(key, JSON.stringify({ ...original, routineHistory: record.data.routineHistory }));
+      }
+    } catch {
+      Alert.alert('Istorija rasporeda nije sačuvana', 'Proveri slobodan prostor na telefonu.');
+    }
+  }, [key, record]);
   return (
     <TrainingContext.Provider
       value={{

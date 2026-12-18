@@ -40,7 +40,7 @@ export function sourceLabel(food: Food) {
   }
 }
 
-const index = foods.map((food, id) => {
+function indexFood(food: Food, id: number) {
   const [name] = food;
   const aliases = [
     food[6]?.aliases,
@@ -56,21 +56,26 @@ const index = foods.map((food, id) => {
   const title = normalize(name);
   const text = normalize(name + ' ' + aliases);
   return { id, kind: isDrink(food) ? 'beverage' : 'food', title, text, joined: compact(text) };
-});
-
-export function findFoods(query: string, filter: Filter = 'all') {
-  const q = normalize(query).replace(/\b(?:koka kola|kola|kokakola)\b/g, 'coca cola');
-  const words = q.split(' ');
-  const hits = index.filter((row) => (filter === 'all' || filter === row.kind) &&
-    words.every((word) => row.text.includes(word) || row.joined.includes(word)));
-  if (q) {
-    const score = (row: typeof index[number]) =>
-      row.title === q ? 0 : row.title.startsWith(q) ? 1 : row.title.includes(q) ? 2 :
-      words.every((word) => row.title.includes(word)) ? 3 : 4;
-    hits.sort((a,b) => score(a) - score(b) || a.id - b.id);
-  }
-  return hits.map((row) => row.id);
 }
+const baseIndex = foods.map(indexFood);
+
+export function foodSearch(extra: readonly Food[]) {
+  const index = [...baseIndex, ...extra.map((f, i) => indexFood(f, baseIndex.length + i))];
+  return (query: string, filter: Filter = 'all') => {
+    const q = normalize(query).replace(/\b(?:koka kola|kola|kokakola)\b/g, 'coca cola');
+    const words = q.split(' ');
+    const hits = index.filter((row) => (filter === 'all' || filter === row.kind) &&
+      words.every((word) => row.text.includes(word) || row.joined.includes(word)));
+    if (q) {
+      const score = (row: typeof index[number]) =>
+        row.title === q ? 0 : row.title.startsWith(q) ? 1 : row.title.includes(q) ? 2 :
+        words.every((word) => row.title.includes(word)) ? 3 : 4;
+      hits.sort((a,b) => score(a) - score(b) || a.id - b.id);
+    }
+    return hits.map((row) => row.id);
+  };
+}
+export const findFoods = foodSearch([]);
 export function portionFor(food: Food, quantity: number) {
   const factor = byPiece(food) ? quantity : quantity / 100;
   const scale = (n: number | null) => n === null ? null : Math.round(n * factor * 1000) / 1000;

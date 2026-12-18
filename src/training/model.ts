@@ -1,4 +1,6 @@
-import type { Routine } from '../domain/supplements';
+import type {ScheduleVersion,SkippedDose} from '../domain/adherence';
+import type { Recipe } from '../domain/meals';
+import type { Routine, Dose, NutrientValues } from '../domain/supplements';
 import { localDate, shiftDay, weekDates } from '../domain/summary';
 
 export function planDate(day?: string) {
@@ -141,7 +143,15 @@ export type Training = {
   weeks: Record<string, Ratings>;
   notices: { updates: boolean; alerts: boolean; water: boolean };
   favorites: string[];
+  extraFavorites?: string[];
+  finishedDays?: string[];
+  routineHistory?: ScheduleVersion[];
+  skippedDoses?: SkippedDose[];
   supplements?: Routine[];
+  doses?: Dose[];
+  microGoals?: NutrientValues;
+  favoriteFoods?: string[];
+  recipes?: Recipe[];
   notes: Record<string, string>;
 };
 export const examplePlan: Schedule = {

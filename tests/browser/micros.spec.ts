@@ -30,34 +30,42 @@ test('both food and liquid contribute to the day once and show separate sources'
   await p.reload();
   await button(p, 'Vitamini i minerali').click();
   await button(p, 'Magnezijum').click();
-  await expect(p.getByText('51,5', { exact: true })).toBeVisible();
-  await expect(p.getByText('42 mg', { exact: true })).toBeVisible();
-  await expect(p.getByText('9,5 mg', { exact: true })).toBeVisible();
+  await expect(p.getByText('51,5', { exact: true }).filter({ visible: true })).toHaveCount(2);
+  await expect(button(p, 'Hrana')).toContainText('42 mg');
+  await expect(button(p, 'Napici')).toContainText('9,5 mg');
   await button(p, 'Nazad').click();
   await field(p, 'Pretraga').fill('k2');
   await expect(button(p, 'Vitamin K2')).toContainText('12,6 µg');
   await button(p, 'Vitamin K2').click();
-  await expect(p.getByText(/samo oblik MK-4/)).toBeVisible();
+  await expect(p.getByText(/samo oblik MK-4.*MK-7/)).toBeVisible();
 });
-test('supplement schedule is local, editable, reversible and does not log nutrients', async ({ page: p }) => {
+test('supplement schedule is local, editable, reversible and does not invent nutrients without a label', async ({
+  page: p,
+}) => {
   await button(p, 'Suplementi').click();
+  await button(p, 'Dodaj suplement').click();
   await button(p, 'Magnezijum bisglicinat').click();
   await field(p, 'Vreme (HH:MM)').fill('1830');
-  await button(p, 'Dodaj suplement').click();
+  await button(p, 'Sačuvaj raspored').click();
   const name = 'Magnezijum bisglicinat u 18:30';
   await button(p, 'Označi kao uzeto ' + name).click();
+  await button(p, 'Potvrdi dozu').click();
+  await expect(button(p, 'Uzeta doza ' + name)).toBeVisible();
   await p.reload();
-  await expect(button(p, 'Poništi oznaku za ' + name)).toBeVisible();
-  await button(p, 'Poništi oznaku za ' + name).click();
+  await expect(button(p, 'Uzeta doza ' + name)).toBeVisible();
+  await button(p, 'Uzeta doza ' + name).click();
+  await button(p, 'Poništi unos').click();
+  await button(p, 'Moj raspored').click();
   await button(p, 'Izmeni ' + name).click();
   await field(p, 'Vreme (HH:MM)').fill('930');
   await button(p, 'Sačuvaj izmene').click();
+  await button(p, 'Moj raspored').click();
   await button(p, 'Izmeni Magnezijum bisglicinat u 09:30').click();
   await button(p, 'Ukloni suplement').click();
   await button(p, 'Ukloni iz rasporeda').click();
-  await expect(p.getByText('Danas', { exact: true })).toHaveCount(0);
+  await expect(p.getByText('Dodaj prvi suplement i izaberi vreme za podsetnik.')).toBeVisible();
   await p.goto('/micros');
-  await expect(button(p, 'Magnezijum')).toContainText('Nepoznato');
+  await expect(button(p, 'Magnezijum')).toContainText('0%');
 });
 for (const colorScheme of ['light', 'dark'] as const)
   test('write badge stays on one line · ' + colorScheme, async ({ page: p }) => {

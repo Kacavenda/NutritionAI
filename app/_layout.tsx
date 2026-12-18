@@ -1,3 +1,4 @@
+import { FoodCatalogProvider } from '../src/state/FoodCatalog';
 import { useSupplementLinks } from '../src/notifications/supplements';
 import { TrainingProvider } from '../src/training/TrainingProvider';
 import { MotionProvider, useReducedMotion } from '../src/theme/motion';
@@ -59,6 +60,7 @@ function RootNavigator() {
     >
       <StatusBar style={dark ? 'light' : 'dark'} />
       {ready && locked ? <LockedJournal /> : ready ? (
+        <FoodCatalogProvider>
         <Stack
           screenOptions={{
             headerShown: false,
@@ -69,6 +71,7 @@ function RootNavigator() {
           <Stack.Screen name="(tabs)" />
           <Stack.Screen name="hydration" options={{ presentation: 'card' }} />
           <Stack.Screen name="entry" options={{ presentation: 'card', gestureEnabled: false }} />
+          <Stack.Screen name="calorie-calculator" options={{ presentation: 'card' }} />
           <Stack.Screen name="goals" options={{ presentation: 'card' }} />
           <Stack.Screen
             name="ai-modal"
@@ -82,6 +85,7 @@ function RootNavigator() {
           <Stack.Screen name="confirm" options={{presentation:'modal'}}/>
           <Stack.Screen name="conflict" options={{presentation:'modal'}}/>
         </Stack>
+        </FoodCatalogProvider>
       ) : (
         <View
           style={{ flex: 1, backgroundColor: colors.background, justifyContent: 'center', padding: 32, gap: 20 }}

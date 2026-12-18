@@ -1,3 +1,5 @@
+import { confirmPlan, undoPlan, type MealPlan } from '../src/domain/mealPlan';
+import { goalRevision, resolveDay } from '../src/domain/goalPlan';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -113,4 +115,71 @@ test('manual morning and evening measurements persist separately and retry idemp
   assert.ok(rows.every(w=>w.local_date===date&&w.dirty===1));
   assert.equal(rows.find(w=>w.period==='night')?.weight_kg,81);
  }finally{db.close()}
+});
+
+test('multi-item meal rolls back all entries and outbox changes, retry is idempotent', async () => {
+  const db = new DatabaseSync(':memory:');
+  try {
+    const repo = journalRepository(adapter(db));
+    await repo.initialize();
+    const change = () => ({ entry: buildEntry(drink(), randomUUID()), operationId: randomUUID(), baseRevision: 0 });
+    const rows = [change(), change()];
+    await assert.rejects(repo.saveMany([rows[0], { ...rows[1], baseRevision: 1 }]));
+    assert.equal((await repo.read()).entries.length, 0);
+    assert.equal(db.prepare('SELECT * FROM sync_outbox').all().length, 0);
+    await repo.saveMany(rows);
+    await repo.saveMany(rows);
+    assert.equal((await repo.read()).entries.length, 2);
+    assert.equal(db.prepare('SELECT * FROM sync_outbox').all().length, 2);
+  } finally { db.close(); }
+});
+
+test('SQLite keeps both targets and the day override atomically without changing the journal', async () => {
+  const db = new DatabaseSync(':memory:');
+  try {
+    const repo = journalRepository(adapter(db));
+    await repo.initialize();
+    await repo.setMode('personal');
+    const g = { ...EMPTY_GOALS, energy: 2400, fluids: 3100 };
+    await repo.setGoals({ expected: goalRevision(await repo.read()), plan: {
+      base: g, split: true, days: [0, 2], train: { ...g, energy: 3000 }, rest: g,
+    } });
+    const current = await repo.read();
+    const edit = { expected: goalRevision(current), choice: 'rest' as const, day: localDate() };
+    await repo.setGoals(edit);
+    await assert.rejects(() => repo.setGoals(edit));
+    const saved = await journalRepository(adapter(db)).read();
+    assert.equal(resolveDay(saved, localDate(), true).goals.energy, 2400);
+    assert.equal(saved.goalBook?.versions.at(-1)?.train.energy, 3000);
+    assert.equal(saved.goals.fluids, 3100);
+    assert.deepEqual(saved.entries, []);
+  } finally { db.close(); }
+});
+
+test('meal plans commit with confirmed entries and undo, roll back failures and reject stale taps', async () => {
+  const db = new DatabaseSync(':memory:');
+  try {
+    const repo = journalRepository(adapter(db));
+    await repo.initialize();
+    await repo.setMode('personal');
+    const after: MealPlan = { id:randomUUID(), day:localDate(), name:'Napitak', label:'Doručak',
+      quantity:125, basis:250, unit:'ml', items:[drink()] };
+    await repo.saveMany([], { after });
+    assert.equal((await repo.read()).entries.length, 0);
+    const { changes, plan } = confirmPlan(after,randomUUID);
+    await assert.rejects(repo.saveMany([...changes, { ...changes[0], operationId:randomUUID() }],plan));
+    assert.equal((await repo.read()).plans?.[0].logged, undefined);
+    assert.equal((await repo.read()).entries.length, 0);
+    await repo.saveMany(changes,plan);
+    const stale = confirmPlan(after,randomUUID);
+    await assert.rejects(repo.saveMany(stale.changes,stale.plan));
+    const saved = await repo.read();
+    assert.equal(dailySummary(saved.entries,localDate()).fluidMl,125);
+    assert.throws(()=>undoPlan(saved.plans![0], [{...saved.entries[0],local_revision:2}],randomUUID));
+    const undo = undoPlan(saved.plans![0],saved.entries,randomUUID);
+    await repo.saveMany(undo.changes,undo.plan);
+    assert.equal((await repo.read()).plans?.[0].logged, undefined);
+    assert.equal(dailySummary((await repo.read()).entries,localDate()).count,0);
+    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM sync_outbox').get()?.n,2);
+  } finally { db.close(); }
 });

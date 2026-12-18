@@ -17,8 +17,9 @@ type AppContextValue = {
   reload: () => void;
   mode: DataMode; entries: JournalEntry[]; goals: Goals;
   setMode: (mode: DataMode) => Promise<void>;
+  saveEntries: JournalRepository['saveMany'];
   saveEntry: (entry: JournalEntry, operationId: string, baseRevision: number) => Promise<void>;
-  saveGoals: (goals: Goals) => Promise<void>;
+  saveGoals: JournalRepository['setGoals'];
   personal: JournalState;
   journal: JournalRepository | null;
   acceptSync: (state: JournalState) => void;
@@ -76,7 +77,11 @@ export function AppProvider({ children }: React.PropsWithChildren) {
   }, [journal]);
   const setMode = useCallback((mode: DataMode) => mutate((repo) => repo.setMode(mode)), [mutate]);
   const saveEntry = useCallback((entry: JournalEntry, operationId: string, baseRevision: number) => mutate((repo) => repo.save(entry, operationId, baseRevision)), [mutate]);
-  const saveGoals = useCallback((goals: Goals) => mutate((repo) => repo.setGoals(goals)), [mutate]);
+  const saveEntries = useCallback<JournalRepository['saveMany']>((changes, plan) => {
+    if (personal.mode !== 'personal') throw new Error('Pređi u lični dnevnik za unos obroka.');
+    return mutate((repo) => repo.saveMany(changes, plan));
+  }, [mutate, personal.mode]);
+  const saveGoals = useCallback<JournalRepository['setGoals']>((goals) => mutate((repo) => repo.setGoals(goals)), [mutate]);
   const applyAI = useCallback((command: AICommand) => mutate((repo) => repo.applyAI(command)), [mutate]);
   const acceptSync = useCallback((state: JournalState) => {
     if (!writing.current) setPersonal(state);
@@ -84,7 +89,7 @@ export function AppProvider({ children }: React.PropsWithChildren) {
   const dark = theme === 'dark' || (theme === 'system' && system === 'dark');
   const shown = personal.mode === 'demo' ? data : { consumption: personal.entries, weights: personal.weights, testSavedAt: null };
   return <Context.Provider value={{ data: shown, ready: !!repository && !!journal, error, busy, theme, dark, colors: palettes[dark ? 'dark' : 'light'], setTheme, runTest,
-    mode: personal.mode, entries: personal.entries, goals: personal.mode === 'demo' ? DEMO_GOALS : personal.goals, setMode, saveEntry, saveGoals, personal, applyAI, journal, acceptSync,
+    mode: personal.mode, entries: personal.entries, goals: personal.mode === 'demo' ? DEMO_GOALS : personal.goals, setMode, saveEntry, saveEntries, saveGoals, personal, applyAI, journal, acceptSync,
     reload: () => { setError(null); setAttempt((v) => v + 1); } }}>{children}</Context.Provider>;
 }
 export function useApp() {

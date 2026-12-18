@@ -1,7 +1,9 @@
+import { applyPlanChange } from '../domain/mealPlan';
+import { editGoals, reconcileGoals } from '../domain/goalPlan';
 import { canonical, type Checkpoint } from '../sync/records';
 import { unchanged, requireOwner } from '../sync/engine';
 import type { SqlConnection, SqlDatabase } from './sqliteRepository';
-import { checkRevision, EMPTY_GOALS, validateGoals, type DataMode, type Goals, type JournalEntry, type JournalRepository, type JournalState, type Nutrients } from '../domain/journal';
+import { checkRevision, EMPTY_GOALS, type DataMode, type Goals, type JournalEntry, type JournalRepository, type JournalState, type Nutrients } from '../domain/journal';
 import { SCHEMA_V1 } from '../storage/schema';
 import { initialAIState } from '../ai/initialContext';
 import { runAICommand } from '../ai/actions';
@@ -51,6 +53,8 @@ export function journalRepository(db: SqlDatabase, createId: () => string = () =
     const settings = Object.fromEntries(values.map((row) => [row.key, row.value]));
     return {
       entries: (await connection.getAllAsync<StoredEntry>('SELECT * FROM consumption_entries')).map(decode),
+      ...(settings.meal_plans ? { plans: JSON.parse(settings.meal_plans) } : {}),
+      ...(settings.goal_book ? { goalBook: JSON.parse(settings.goal_book) } : {}),
       goals: JSON.parse(settings.goals ?? JSON.stringify(EMPTY_GOALS)) as Goals,
       mode: settings.mode === 'personal' ? 'personal' : 'demo',
       ai: settings.ai_state ? JSON.parse(settings.ai_state) as AIState : initialAIState(),
@@ -61,6 +65,28 @@ export function journalRepository(db: SqlDatabase, createId: () => string = () =
   const checkpoint = async (tx: SqlConnection) => {
     const rows = await tx.getAllAsync<{ value: string }>("SELECT value FROM app_settings WHERE key='journal_checkpoint'");
     return rows.length ? JSON.parse(rows[0].value) as Checkpoint : null;
+  };
+  const saveMany: JournalRepository['saveMany'] = async (changes, plan) => {
+    await db.withExclusiveTransactionAsync(async (tx) => {
+      if (plan) {
+        const rows = await tx.getAllAsync<{ value: string }>("SELECT value FROM app_settings WHERE key='meal_plans'");
+        const next = applyPlanChange(JSON.parse(rows[0]?.value ?? '[]'), plan);
+        await tx.runAsync('INSERT OR REPLACE INTO app_settings VALUES (?,?)', 'meal_plans', JSON.stringify(next));
+      }
+      for (const { entry, operationId, baseRevision } of changes) {
+        const existingOp = await tx.getAllAsync<{ payload_json: string }>('SELECT payload_json FROM sync_outbox WHERE operation_id = ?', operationId);
+        if (existingOp.length) {
+          if (existingOp[0].payload_json !== JSON.stringify(entry)) throw new Error('Operacija već postoji sa drugim sadržajem.');
+          continue;
+        }
+        const rows = await tx.getAllAsync<StoredEntry>('SELECT * FROM consumption_entries WHERE id = ?', entry.id);
+        const previous = rows[0] ? decode(rows[0]) : undefined;
+        checkRevision(previous, entry, baseRevision);
+        await putEntry(tx, entry);
+        await tx.runAsync('INSERT INTO sync_outbox (operation_id,entity_type,entity_id,operation,base_server_revision,payload_json,before_json,created_at) VALUES (?,?,?,?,?,?,?,?)',
+          operationId, 'consumption_entries', entry.id, entry.deleted_at ? 'soft_delete' : previous ? 'update' : 'create', entry.server_revision, JSON.stringify(entry), previous ? JSON.stringify(previous) : null, entry.updated_at);
+      }
+    });
   };
   return {
     async syncSnapshot() {
@@ -89,6 +115,9 @@ export function journalRepository(db: SqlDatabase, createId: () => string = () =
         for (const [key,value] of [['goals',next.goals],['ai_state',next.ai],['journal_checkpoint',saved]] as const) {
           await tx.runAsync('INSERT OR REPLACE INTO app_settings VALUES (?,?)',key,JSON.stringify(value));
         }
+        if (next.goalBook && canonical(next.goalBook) !== canonical(current.goalBook)) {
+          await tx.runAsync('INSERT OR REPLACE INTO app_settings VALUES (?,?)', 'goal_book', JSON.stringify(next.goalBook));
+        }
         if (signal.aborted) throw new Error('cancelled');
         if (!partial) await tx.runAsync("UPDATE sync_outbox SET status='sent' WHERE status='pending'");
       });
@@ -104,22 +133,17 @@ export function journalRepository(db: SqlDatabase, createId: () => string = () =
       return read(db);
     },
     async save(entry, operationId, baseRevision) {
-      await db.withExclusiveTransactionAsync(async (tx) => {
-        const existingOp = await tx.getAllAsync<{ payload_json: string }>('SELECT payload_json FROM sync_outbox WHERE operation_id = ?', operationId);
-        if (existingOp.length) {
-          if (existingOp[0].payload_json !== JSON.stringify(entry)) throw new Error('Operacija već postoji sa drugim sadržajem.');
-          return;
-        }
-        const rows = await tx.getAllAsync<StoredEntry>('SELECT * FROM consumption_entries WHERE id = ?', entry.id);
-        const previous = rows[0] ? decode(rows[0]) : undefined;
-        checkRevision(previous, entry, baseRevision);
-        await putEntry(tx, entry);
-        await tx.runAsync('INSERT INTO sync_outbox (operation_id,entity_type,entity_id,operation,base_server_revision,payload_json,before_json,created_at) VALUES (?,?,?,?,?,?,?,?)',
-          operationId, 'consumption_entries', entry.id, entry.deleted_at ? 'soft_delete' : previous ? 'update' : 'create', entry.server_revision, JSON.stringify(entry), previous ? JSON.stringify(previous) : null, entry.updated_at);
+      await saveMany([{ entry, operationId, baseRevision }]);
+    },
+    saveMany,
+    async setMode(mode: DataMode) { await set('mode', mode); },
+    async setGoals(change) {
+      await db.withExclusiveTransactionAsync(async tx => {
+        const { goals, goalBook } = editGoals(await read(tx), change);
+        await tx.runAsync('INSERT OR REPLACE INTO app_settings VALUES (?,?)', 'goals', JSON.stringify(goals));
+        if (goalBook) await tx.runAsync('INSERT OR REPLACE INTO app_settings VALUES (?,?)', 'goal_book', JSON.stringify(goalBook));
       });
     },
-    async setMode(mode: DataMode) { await set('mode', mode); },
-    async setGoals(goals: Goals) { validateGoals(goals); await set('goals', JSON.stringify(goals)); },
     async applyAI(command) {
       await db.withExclusiveTransactionAsync(async (tx) => {
         const before = await read(tx); const after = runAICommand(before, command);
@@ -146,6 +170,8 @@ export function journalRepository(db: SqlDatabase, createId: () => string = () =
         }
         if (JSON.stringify(before.goals) !== JSON.stringify(after.goals)) {
           await tx.runAsync('INSERT OR REPLACE INTO app_settings VALUES (?,?)', 'goals', JSON.stringify(after.goals));
+          reconcileGoals(before, after);
+          if (after.goalBook) await tx.runAsync('INSERT OR REPLACE INTO app_settings VALUES (?,?)', 'goal_book', JSON.stringify(after.goalBook));
           await enqueue('goals', 'local-goals', before.goals, after.goals);
         }
         if (JSON.stringify(before.ai.profile) !== JSON.stringify(after.ai.profile)) await enqueue('user_ai_context', 'local-profile', before.ai.profile, after.ai.profile);

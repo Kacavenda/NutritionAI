@@ -13,9 +13,20 @@ if (
   throw Error('Expected USDA SR28, revised May 2016');
 const tables = unzipSync(archive, { filter: (f) => ['NUT_DATA.txt', 'FOOD_DES.txt'].includes(f.name) });
 const codes = new Set(
-  Array.from(readFileSync('src/catalog/usdaMatches.ts', 'utf8').matchAll(/: '(\d{5})'/g), (m) => m[1]),
+  Array.from(readFileSync('src/catalog/usdaMatches.ts', 'utf8').matchAll(/'(\d{5})'/g), (m) => m[1]),
 );
 const chosen = new Set([
+  '262',
+  '269',
+  '291',
+  '421',
+  '601',
+  '605',
+  '606',
+  '621',
+  '629',
+  '645',
+  '646',
   '301',
   '303',
   '304',

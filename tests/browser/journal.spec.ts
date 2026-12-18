@@ -75,7 +75,9 @@ test('history, meal grouping, cancel edits, goal persistence, and demo isolation
   await page.getByRole('button', { name: 'Na 100 g', exact: true }).click();
   await page.getByRole('textbox', { name: 'Kalorije (kcal)' }).fill('400');
   await page.getByRole('button', { name: 'Sačuvaj unos', exact: true }).click();
-  await expect(page.getByTestId('journal-total').filter({ visible: true })).toHaveText('260');
+  await expect(page.getByTestId('journal-total').filter({ visible: true })).toHaveText('260,0 kcal');
+  // The goal created today must not retroactively change yesterday's diary.
+  await expect(page.getByText(/2\.600 kcal/)).toHaveCount(0);
   await expect(page.getByText('Doručak', { exact: true })).toBeVisible();
   await page.screenshot({ path: 'docs/screenshots/journal-dark.png' });
   await page.getByRole('button', {name:'Doručak',exact:true}).click();
@@ -100,7 +102,7 @@ test('history, meal grouping, cancel edits, goal persistence, and demo isolation
   await page.getByRole('button', { name: 'Moji podaci', exact: true }).click();
   await page.goto('/nutrition');
   await page.getByRole('button', { name: 'Prethodni dan', exact: true }).click();
-  await expect(page.getByTestId('journal-total').filter({ visible: true })).toHaveText('260');
+  await expect(page.getByTestId('journal-total').filter({ visible: true })).toHaveText('260,0 kcal');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
 

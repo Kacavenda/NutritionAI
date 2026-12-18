@@ -1,9 +1,10 @@
+import { useFoodCatalog } from '../state/FoodCatalog';
 import React, { useRef, useState } from 'react';
 import { View } from 'react-native';
 import { MicroPreview } from '../components/MicroPreview';
 import { Portion } from './diary/Food';
 import { Link, open } from '../components/JournalUI';
-import { foods, findFoods, amountFor, basisText, byPiece, catalogDraft, isWholeItem, sourceLabel } from '../catalog/foods';
+import { amountFor, basisText, byPiece, catalogDraft, isWholeItem, sourceLabel } from '../catalog/foods';
 import { router, useLocalSearchParams } from 'expo-router';
 import { randomUUID } from 'expo-crypto';
 import { BackLink, Button, Card, Notice, Label, PageHeading, Screen, styles } from '../components/ui';
@@ -41,7 +42,8 @@ function EditEntry({ beverage, manual }: { beverage: boolean; manual: boolean })
   // Capture the revision when opening; concurrent edits cannot silently overwrite it.
   const [original] = useState(() => entries.find((row) => row.id === params.id && !row.deleted_at));
   const [id] = useState(() => original?.id ?? randomUUID());
-  const preset = !original && params.food && /^\d+$/.test(params.food) ? foods[Number(params.food)] : undefined;
+  const { foods, findFoods, resolve } = useFoodCatalog();
+  const preset = original ? undefined : resolve(params.food);
   const [selected, setSelected] = useState(preset);
   const [draft, setDraft] = useState<EntryDraft>(() => {
     const initial = draftFor(

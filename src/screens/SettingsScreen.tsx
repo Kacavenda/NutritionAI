@@ -4,6 +4,7 @@ import { View } from 'react-native';
 import { useApp } from '../state/AppProvider';
 import { Button, Card, DemoNote, Icon, Label, PageHeading, Screen, styles, Notice } from '../components/ui';
 import { Panel, Row, Hint, Title } from '../components/JournalUI';
+import { favoriteGroups } from '../domain/nutrientNames';
 import { useTraining } from '../training/TrainingProvider';
 import { storageLabel } from '../storage/openRepository';
 import { CloudConnection } from '../components/CloudConnection';
@@ -16,7 +17,13 @@ export default function SettingsScreen() {
     <Screen>
       <PageHeading eyebrow="NUTRITION AI" title="Podešavanja" subtitle="Tvoj dnevnik, izgled i veze" />
       <Panel hero>
-        <Row first name="Lični profil" detail="Aktivnost, mere i ciljevi" icon="person-outline" to="/profile" />
+        <Row
+          first
+          name="Lični profil"
+          detail="Aktivnost, mere i ciljevi"
+          icon="person-outline"
+          to="/profile"
+        />
         <Row
           name="Dnevni ciljevi"
           label="Podesi dnevne ciljeve"
@@ -49,7 +56,7 @@ export default function SettingsScreen() {
         <Row name="Obaveštenja" icon="notifications-outline" to="/notifications" />
         <Row
           name="Vitamini i minerali"
-          detail={training.favorites.length + ' izdvojeno'}
+          detail={'Izdvojeno · ' + favoriteGroups(training).flat().length + ' od 6'}
           icon="leaf-outline"
           to="/micros"
         />

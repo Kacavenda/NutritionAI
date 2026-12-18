@@ -1,3 +1,4 @@
+import { useTraining } from '../../training/TrainingProvider';
 import React from 'react';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Page, Cta, Title, Hint, Link, dateText, open, dayOrToday } from '../../components/JournalUI';
@@ -6,8 +7,9 @@ import { useApp } from '../../state/AppProvider';
 import { dailySummary, localDate } from '../../domain/summary';
 export default function Empty() {
   const { data } = useApp();
+  const { data: local } = useTraining();
   const day = dayOrToday(useLocalSearchParams<{ date?: string }>().date);
-  const total = dailySummary(data.consumption, day);
+  const total = dailySummary(data.consumption, day, local.doses);
   return (
     <Page
       tag="Nutrition AI"

@@ -8,44 +8,69 @@ import { router } from 'expo-router';
 import { useApp } from '../state/AppProvider';
 import { type IconName, Button, Card, Icon, DemoNote, IconButton, Label, styles } from './ui';
 import { localDate, shiftDay } from '../domain/summary';
-import { validDay } from '../domain/journal';
+import { validCalendarDay, validDay } from '../domain/journal';
 
-export function Field({ label, ...props }: TextInputProps & { label: string; decimalPoint?: boolean }) {
+export function Field({
+  label,
+  suffix,
+  caption,
+  ...props
+}: TextInputProps & { label: string; suffix?: string; caption?: string; decimalPoint?: boolean }) {
   const { colors, busy } = useApp();
   const [focused, setFocused] = useState(false);
   return (
     <View style={{ gap: 7, flexGrow: 1, minWidth: 0 }}>
-      <Label style={[typography.caption, { color: focused ? colors.accent : colors.text }]}>{label}</Label>
-      <PointInput
-        {...props}
-        editable={!busy && props.editable !== false}
-        accessibilityLabel={label}
-        onFocus={(e) => {
-          setFocused(true);
-          props.onFocus?.(e);
-        }}
-        onBlur={(e) => {
-          setFocused(false);
-          props.onBlur?.(e);
-        }}
-        placeholderTextColor={colors.muted}
-        selectionColor={colors.accent}
-        style={[
-          {
-            minHeight: props.multiline ? 84 : 49,
-            borderWidth: 1.25,
-            borderColor: focused ? colors.accent : 'transparent',
-            borderRadius: radius.control,
-            backgroundColor: focused ? colors.focus : colors.subtle,
-            color: colors.text,
-            padding: 14,
-            fontSize: 16,
-            outlineWidth: 0,
-            textAlignVertical: props.multiline ? 'top' : 'center',
-          },
-          props.style,
-        ]}
-      />
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
+        <Label style={[typography.caption, { flexShrink: 1, color: focused ? colors.accent : colors.text }]}>
+          {label}
+        </Label>
+        {caption ? (
+          <Label style={typography.caption} muted>
+            {caption}
+          </Label>
+        ) : null}
+      </View>
+      <View>
+        <PointInput
+          {...props}
+          editable={!busy && props.editable !== false}
+          accessibilityLabel={label}
+          onFocus={(e) => {
+            setFocused(true);
+            props.onFocus?.(e);
+          }}
+          onBlur={(e) => {
+            setFocused(false);
+            props.onBlur?.(e);
+          }}
+          placeholderTextColor={colors.muted}
+          selectionColor={colors.accent}
+          style={[
+            {
+              minHeight: props.multiline ? 84 : 49,
+              borderWidth: 1.25,
+              borderColor: focused ? colors.accent : 'transparent',
+              borderRadius: radius.control,
+              backgroundColor: focused ? colors.focus : colors.subtle,
+              color: colors.text,
+              padding: 14,
+              paddingRight: suffix ? 42 : 14,
+              fontSize: 16,
+              outlineWidth: 0,
+              textAlignVertical: props.multiline ? 'top' : 'center',
+            },
+            props.style,
+          ]}
+        />
+        {suffix ? (
+          <View
+            pointerEvents="none"
+            style={{ position: 'absolute', top: 0, right: 15, bottom: 0, justifyContent: 'center' }}
+          >
+            <Label muted>{suffix}</Label>
+          </View>
+        ) : null}
+      </View>
     </View>
   );
 }
@@ -136,7 +161,15 @@ export function Choice<T extends string>({
     </View>
   );
 }
-export function DayPicker({ day, onChange }: { day: string; onChange: (day: string) => void }) {
+export function DayPicker({
+  day,
+  onChange,
+  future = false,
+}: {
+  day: string;
+  future?: boolean;
+  onChange: (day: string) => void;
+}) {
   const [editing, setEditing] = useState(false);
   const [input, setInput] = useState(day);
   const [error, setError] = useState('');
@@ -162,14 +195,14 @@ export function DayPicker({ day, onChange }: { day: string; onChange: (day: stri
         >
           <Label style={{ textAlign: 'center', fontWeight: '600' }}>
             {day === localDate() ? 'Danas' : day.split('-').reverse().join('.')} ·{' '}
-            {day === localDate() ? day.split('-').reverse().join('.') : 'Dnevnik'}
+            {day === localDate() ? day.split('-').reverse().join('.') : future ? 'Plan' : 'Dnevnik'}
           </Label>
         </Pressable>
         <IconButton
           icon="chevron-forward"
           label="Sledeći dan"
           onPress={() => {
-            if (day < localDate()) onChange(shiftDay(day, 1));
+            if (day < (future ? '9998-12-31' : localDate())) onChange(shiftDay(day, 1));
           }}
         />
       </View>
@@ -187,10 +220,10 @@ export function DayPicker({ day, onChange }: { day: string; onChange: (day: stri
             compact
             title="Prikaži dan"
             onPress={() => {
-              if (validDay(input)) {
+              if (future ? validCalendarDay(input) && input <= '9998-12-31' : validDay(input)) {
                 onChange(input);
                 setEditing(false);
-              } else setError('Unesi važeći datum do danas.');
+              } else setError(future ? 'Unesi važeći datum.' : 'Unesi važeći datum do danas.');
             }}
           />
         </Card>

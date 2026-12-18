@@ -1,3 +1,7 @@
+import { FinishDay } from './diary/Weekly';
+import { useGoalPlan } from '../state/useGoalPlan';
+import { DaySwitch } from './DaySwitch';
+import { useFoodCatalog } from '../state/FoodCatalog';
 import React, { useEffect, useState } from 'react';
 import { Platform, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -29,9 +33,11 @@ import { dailySummary, localDate, number } from '../domain/summary';
 import { buildEntry, draftFor, type JournalEntry } from '../domain/journal';
 import { useTraining } from '../training/TrainingProvider';
 import { Macros } from './diary/Stats';
+import { dailyProgress } from '../domain/microGoals';
+import { useMicroGoals } from '../state/useMicroGoals';
 import { reminderDetail } from '../domain/supplements';
 import { microDiary } from '../domain/micronutrients';
-import { favoritesFor, microText } from '../domain/nutrientNames';
+import { favoriteGroups, microText } from '../domain/nutrientNames';
 
 export default function JournalScreen({ hydration = false }: { hydration?: boolean }) {
   const { date, origin } = useLocalSearchParams<{ date?: string; origin?: string }>();
@@ -41,17 +47,30 @@ export default function JournalScreen({ hydration = false }: { hydration?: boole
   }, []);
   const day = dayOrToday(date);
   const setDay = (value: string) => router.setParams({ date: value });
-  const { data, entries, mode, goals, colors, saveEntry, busy } = useApp();
+  const { data, personal, entries, mode, colors, saveEntry, busy } = useApp();
   const { data: local } = useTraining();
+  const { products } = useFoodCatalog();
+  const goalFor = useMicroGoals(day);
   const highlights = React.useMemo(() => {
-    const totals = microDiary(mode === 'personal' ? entries : [], day);
-    return favoritesFor(local.favorites)
-      .map((name) => {
-        const { amount, available, count } = totals(name);
-        return amount === null ? name : name + ' ' + microText(name, amount) + (available < count ? '*' : '');
-      })
-      .join(' · ');
-  }, [entries, mode, day, local.favorites]);
+    const totals = microDiary(mode === 'personal' ? entries : [], day, day, local.doses, products);
+    return favoriteGroups({ favorites: local.favorites, extraFavorites: local.extraFavorites })
+      .filter((group) => group.length)
+      .map((group) =>
+        group
+          .map((name) => {
+            const { amount, available, count } = totals(name);
+            const progress = dailyProgress(amount, goalFor(name).value, count);
+            return (
+              name +
+              (amount !== null ? ' ' + microText(name, amount) + (available < count ? '*' : '') : '') +
+              (progress ? ' (' + progress.text + ')' : '')
+            );
+          })
+          .join(' · '),
+      )
+      .join('\n');
+  }, [entries, mode, day, local.favorites, local.extraFavorites, local.doses, goalFor, products]);
+  const { goals, type } = useGoalPlan()(day);
   const [quantity, pick] = useState(0);
   const [notice, notify] = useState('');
   const [error, fail] = useState('');
@@ -77,7 +96,7 @@ export default function JournalScreen({ hydration = false }: { hydration?: boole
       metric: hydration ? '4' : '0',
       origin: hydration ? (origin ?? '') : 'nutrition',
     });
-  const summary = dailySummary(data.consumption, day);
+  const summary = dailySummary(data.consumption, day, local.doses);
   const rows = data.consumption
     .filter(
       (r) =>
@@ -166,6 +185,12 @@ export default function JournalScreen({ hydration = false }: { hydration?: boole
         ) : (
           <>
             <Macros day={day} />
+            {type ? (
+              <View style={split}>
+                <Hint>Tip dana</Hint>
+                <DaySwitch key={day} day={day} />
+              </View>
+            ) : null}
             {[summary.energy, summary.protein, summary.carbs, summary.fat].some((x) => x.missing > 0) ? (
               <Hint>Nepotpuni podaci — prikazan je samo poznati zbir. „?“ označava nepoznatu vrednost.</Hint>
             ) : null}
@@ -173,6 +198,21 @@ export default function JournalScreen({ hydration = false }: { hydration?: boole
         )}
       </Card>
       {mode === 'demo' ? <ModeNotice /> : null}
+      {!hydration && mode === 'personal' ? (
+        <Panel>
+          <Row
+            first
+            name="Plan obroka"
+            icon="calendar-outline"
+            detail={
+              personal.plans?.some((p) => p.day === day && !p.logged)
+                ? 'Za potvrdu · ' + personal.plans.filter((p) => p.day === day && !p.logged).length
+                : 'Danas, sutra ili drugi datum'
+            }
+            onPress={() => open('/meal-plan', { date: day })}
+          />
+        </Panel>
+      ) : null}
       {hydration ? (
         <Card style={dense}>
           <Title icon="add-circle-outline">Dodaj vodu</Title>
@@ -222,6 +262,11 @@ export default function JournalScreen({ hydration = false }: { hydration?: boole
                       onPress={() => open('/meal', { meal: group, date: day })}
                     />
                   ) : null}
+                  {!hydration && !group && mode === 'personal' ? (
+                    <Link icon="restaurant-outline" onPress={() => open('/meal', { meal: '', date: day })}>
+                      Pojedinačni unosi
+                    </Link>
+                  ) : null}
                   {!group || hydration
                     ? items.map((row) => {
                         const entry = row as JournalEntry;
@@ -263,7 +308,11 @@ export default function JournalScreen({ hydration = false }: { hydration?: boole
       ) : (
         <Card style={{ alignItems: 'center', gap: 12, paddingVertical: 24 }} testID="empty-journal">
           <Title icon={hydration ? 'water-outline' : 'restaurant-outline'}>
-            {hydration ? 'Još nema napitaka za ovaj dan.' : 'Još nema unosa za ovaj dan.'}
+            {hydration
+              ? 'Još nema napitaka za ovaj dan.'
+              : summary.count
+                ? 'U zbir su uključene potvrđene doze. Još nema obroka.'
+                : 'Još nema unosa za ovaj dan.'}
           </Title>
           <Hint>Dan bez unosa se ne prikazuje kao nula na grafikonu.</Hint>
           {!hydration ? (
@@ -303,7 +352,7 @@ export default function JournalScreen({ hydration = false }: { hydration?: boole
             detail={
               highlights
                 ? highlights + (highlights.includes('*') ? '\n* Delimičan zbir' : '')
-                : 'Izaberi do tri'
+                : 'Izaberi nutrijente za praćenje'
             }
             onPress={() => open('/micros', { date: day })}
           />
@@ -314,8 +363,17 @@ export default function JournalScreen({ hydration = false }: { hydration?: boole
             to="/supplements"
           />
           <Row icon="analytics-outline" name="Statistika" detail="7 i 30 dana" onPress={stats} />
+          {mode === 'personal' ? (
+            <Row
+              name="Nedeljni pregled"
+              icon="bar-chart-outline"
+              detail="Odstupanje od cilja"
+              onPress={() => open('/weekly', { date: day })}
+            />
+          ) : null}
         </Panel>
       ) : null}
+      {!hydration && mode === 'personal' ? <FinishDay key={day} day={day} summary={summary} /> : null}
       <View style={split}>
         <Link
           icon="create-outline"

@@ -1,3 +1,5 @@
+import type {MealPlan, PlanChange} from './mealPlan';
+import type { GoalEdit, GoalBook } from './goalPlan';
 import type { Checkpoint } from '../sync/records';
 import type { ConsumptionEntry } from './models';
 import { localDate, PROFILE_TIMEZONE } from './summary';
@@ -27,15 +29,16 @@ export interface EntryDraft {
   unit: JournalEntry['unit']; basis: JournalEntry['basis']; source: JournalEntry['source']; meal: string;
   energy: string; protein: string; carbs: string; fat: string;
 }
-export interface JournalState { entries: JournalEntry[]; goals: Goals; mode: DataMode; ai: AIState; weights: LocalWeight[]; symptoms: Symptom[] }
+export interface JournalState { plans?: MealPlan[]; goalBook?: GoalBook; entries: JournalEntry[]; goals: Goals; mode: DataMode; ai: AIState; weights: LocalWeight[]; symptoms: Symptom[] }
 export interface JournalRepository {
   initialize(): Promise<void>;
   read(): Promise<JournalState>;
   syncSnapshot(): Promise<{ state: JournalState; checkpoint: Checkpoint | null }>;
   commitSync(expected: JournalState, checkpoint: Checkpoint | null, next: JournalState, saved: Checkpoint, signal: AbortSignal, partial?: boolean): Promise<void>;
   save(entry: JournalEntry, operationId: string, baseRevision: number): Promise<void>;
+  saveMany(changes: { entry: JournalEntry; operationId: string; baseRevision: number }[], plan?: PlanChange): Promise<void>;
   setMode(mode: DataMode): Promise<void>;
-  setGoals(goals: Goals): Promise<void>;
+  setGoals(goals: Goals | GoalEdit): Promise<void>;
   applyAI(command: AICommand): Promise<void>;
 }
 export function decimal(value: string, label: string, optional = true): number | null {
@@ -47,8 +50,11 @@ export function decimal(value: string, label: string, optional = true): number |
   return result;
 }
 export function validDay(day: string, now = new Date()) {
+  return validCalendarDay(day) && day <= localDate(now);
+}
+export function validCalendarDay(day: string) {
   const parsed = new Date(`${day}T12:00:00Z`);
-  return /^\d{4}-\d{2}-\d{2}$/.test(day) && Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === day && day >= '1900-01-01' && day <= localDate(now);
+  return /^\d{4}-\d{2}-\d{2}$/.test(day) && Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === day && day >= '1900-01-01';
 }
 // A date-only intake is stored at local noon, with explicit day precision. No intake time is inferred.
 function dayTimestamp(day: string) {

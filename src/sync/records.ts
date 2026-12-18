@@ -1,3 +1,4 @@
+import { reconcileGoals } from '../domain/goalPlan';
 import { z } from 'zod/v4';
 import { actionSchema, daySchema, foodSchema, responseSchema, symptomSchema } from '../../supabase/functions/_shared/contracts';
 import { profileSchema } from '../ai/profileSchema';
@@ -109,5 +110,6 @@ export function materialize(current: JournalState, rows: Record<string,Row>): Jo
   next.ai.turns.sort((a,b) => a.createdAt.localeCompare(b.createdAt));
   next.ai.insights.sort((a,b) => a.createdAt.localeCompare(b.createdAt));
   next.ai.memories.sort((a,b) => a.confirmed_at.localeCompare(b.confirmed_at));
+  reconcileGoals(current, next);
   return next;
 }

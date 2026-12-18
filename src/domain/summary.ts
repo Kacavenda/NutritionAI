@@ -1,3 +1,4 @@
+import { doseValues, type Dose } from './supplements';
 import type { ConsumptionEntry, WeightEntry } from './models';
 
 export const PROFILE_TIMEZONE = 'Europe/Belgrade';
@@ -16,20 +17,32 @@ export function weekDates(day: string): string[] {
   const monday = shiftDay(day, -((weekday + 6) % 7));
   return Array.from({ length: 7 }, (_, i) => shiftDay(monday, i));
 }
-export function dailySummary(entries: ConsumptionEntry[], day: string) {
+export function dailySummary(entries: ConsumptionEntry[], day: string, doses: Dose[] = []) {
   // Identity is shared by nutrition and fluids. Never merge a second hydration log.
   const rows = [...new Map(entries.map((row) => [row.id, row])).values()]
     .filter((row) => row.local_date === day && !row.deleted_at && row.confirmed_intake === 1);
+  // Only confirmed, dated snapshots contribute. A reminder never counts as food.
+  const confirmed = new Map(doses.filter((d) => d.date === day).map((d) => [d.id, d]));
+  const labels = [...confirmed.values()]
+    .map((d) => doseValues(d))
+    .filter((v) => [v.Energija, v.Proteini, v['Ugljeni hidrati'], v.Masti].some((n) => n != null))
+    .map((v) => ({
+      energy_kcal: v.Energija ?? null,
+      protein_g: v.Proteini ?? null,
+      carbs_g: v['Ugljeni hidrati'] ?? null,
+      fat_g: v.Masti ?? null,
+    }));
+  const counted = [...rows, ...labels];
   const sum = (key: 'energy_kcal' | 'protein_g' | 'carbs_g' | 'fat_g') => ({
-    known: rows.reduce((total, row) => total + (row[key] ?? 0), 0),
-    missing: rows.filter((row) => row[key] === null).length,
+    known: counted.reduce((total, row) => total + (row[key] ?? 0), 0),
+    missing: counted.filter((row) => row[key] === null).length,
   });
   const drinks = rows.filter((row) => row.item_kind === 'beverage');
   return {
     energy: sum('energy_kcal'), protein: sum('protein_g'), carbs: sum('carbs_g'), fat: sum('fat_g'),
     fluidMl: drinks.reduce((total, row) => total + row.fluid_ml, 0),
     waterMl: drinks.reduce((total, row) => total + row.plain_water_ml, 0),
-    count: rows.length,
+    count: counted.length,
   };
 }
 export function morningSummary(entries: WeightEntry[], day: string) {

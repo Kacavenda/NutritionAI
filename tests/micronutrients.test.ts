@@ -5,7 +5,7 @@ import { foods, catalogDraft, byPiece, isDrink } from '../src/catalog/foods';
 import { drinkLabels } from '../src/catalog/drinkNutrients';
 import { buildEntry, draftFor } from '../src/domain/journal';
 import { dailySummary } from '../src/domain/summary';
-import { nutrientList, unitFor, microText, favoritesFor } from '../src/domain/nutrientNames';
+import { nutritionList, unitFor, microText, favoritesFor } from '../src/domain/nutrientNames';
 import { microDiary, intakeFacts } from '../src/domain/micronutrients';
 import { reminderTime, routineList, toggleTaken, reminderDetail } from '../src/domain/supplements';
 
@@ -107,8 +107,8 @@ test('each nutrient has at least one documented source, no arbitrary zero or inv
       assert.ok(v.url?.startsWith('https://'));
     }
   }
-  assert.deepEqual([...seen].sort(), [...nutrientList].sort());
-  assert.ok(count >= 271);
+  assert.deepEqual([...seen].sort(), [...nutritionList].sort());
+  assert.ok(count >= 397);
   for (const key of Object.keys(drinkLabels)) assert.ok(foods.some((f) => isDrink(f) && f[0] === key));
 });
 test('supplements use valid times, separate daily marks and keep repeated schedules distinct', () => {
