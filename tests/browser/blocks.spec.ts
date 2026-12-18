@@ -212,7 +212,7 @@ test('a failed Google export falls back to a binary GET for the same sheet, with
   await input(p, 'Link tabele').fill(
     'https://docs.google.com/spreadsheets/d/userSheet/edit?resourcekey=abc#gid=2',
   );
-  await expect(p.getByText('Google Sheets · Uvoz svih nedelja')).toBeVisible();
+  await expect(p.getByText('Google Sheets · Sve vidljive nedelje')).toBeVisible();
   await button(p, 'Učitaj preko linka').click();
   await expect(button(p, 'Sačuvaj i otvori plan')).toBeVisible();
   await expect(p.getByText(/165 kg/).last()).toBeVisible();

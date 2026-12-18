@@ -12,11 +12,25 @@ export function duplicate(blocks: Block[], link: string, except?: string) {
 export function storeBlock(data: Training, block: Block, select: boolean): Partial<Training> {
   const blocks = [block, ...data.blocks.filter((b) => b.id !== block.id)];
   const activate = select || !data.blocks.length || selectedBlock(data)?.id === block.id;
-  return { blocks, ...(activate ? { source: block.source } : {}), draft: undefined };
+  const pendingSheets = data.pendingSheets?.filter((entry) => !duplicate(blocks, entry.link));
+  return {
+    blocks,
+    ...(pendingSheets ? { pendingSheets } : {}),
+    ...(activate ? { source: block.source } : {}),
+    draft: undefined,
+  };
 }
 export function removeBlock(data: Training, id: string): Partial<Training> {
   const blocks = data.blocks.filter((b) => b.id !== id);
-  return { blocks, ...(selectedBlock(data)?.id === id ? { source: blocks[0]?.source } : {}) };
+  const blockFolders = data.blockFolders?.map((folder) => ({
+    ...folder,
+    blockIds: folder.blockIds.filter((blockId) => blockId !== id),
+  }));
+  return {
+    blocks,
+    ...(blockFolders ? { blockFolders } : {}),
+    ...(selectedBlock(data)?.id === id ? { source: blocks[0]?.source } : {}),
+  };
 }
 
 export function blockOrder(a: Block, b: Block) {

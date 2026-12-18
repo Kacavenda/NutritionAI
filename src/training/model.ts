@@ -38,6 +38,7 @@ export type BlockWeek = {
   days: Record<number, PlannedMove[]>;
   numbered?: boolean;
 };
+export type BlockFolder = { id: string; name: string; blockIds: string[] };
 export type Block = {
   id: string;
   source: Source;
@@ -134,6 +135,9 @@ export type Ratings = { scores: number[]; note: string };
 export type Training = {
   plan: Schedule;
   blocks: Block[];
+  blockFolders?: BlockFolder[];
+  receivedBlockBatch?: string;
+  pendingSheets?: { name: string; link: string }[];
   source?: Source;
   draft?: Source;
   active?: Workout;

@@ -5,6 +5,7 @@ import { randomUUID } from 'expo-crypto';
 import * as DocumentPicker from 'expo-document-picker';
 import { File, Paths } from 'expo-file-system';
 import { useApp } from '../../state/AppProvider';
+import { useBlockTransfer } from '../../training/useBlockTransfer';
 import { useTraining } from '../../training/TrainingProvider';
 import type { Block } from '../../training/model';
 import {
@@ -25,6 +26,9 @@ import { fileKey } from '../../training/live';
 import { download, resolveLink } from '../../training/source';
 import { importPlan } from '../../training/importPlan';
 import { ImportError, maxFile } from '../../training/workbook';
+import { BlockBests } from './BlockCompare';
+import { FolderList } from './BlockFolder';
+import { otherMembers } from '../../training/blockFolders';
 import { fold } from '../../catalog/foods';
 import { Button, Card, Label, Notice, Icon, styles } from '../../components/ui';
 import { Field } from '../../components/JournalControls';
@@ -32,6 +36,7 @@ import {
   Title,
   Page,
   Panel,
+  Segments,
   Row,
   Link,
   Hint,
@@ -47,12 +52,24 @@ const plan = () => router.dismissTo('/training');
 const library = () => router.dismissTo('/blocks');
 
 export function Blocks() {
+  useBlockTransfer();
   const { data, save } = useTraining();
   const { colors, mode } = useApp();
   const [query, search] = useState('');
   const active = selectedBlock(data);
   const others = data.blocks.filter((b) => b !== active).sort(blockOrder);
-  const matches = others.filter((b) => fold(b.source.name).includes(fold(query)));
+  const [tab, switchTab] = useState(0);
+  const [page, turn] = useState(0);
+  const grouped = new Set(otherMembers(data));
+  const folders = !tab && !query.trim();
+  const matches = others.filter(
+    (b) => (!folders || !grouped.has(b.id)) && fold(b.source.name).includes(fold(query)),
+  );
+  const pageSize = 3;
+  const start = folders
+    ? Math.min(page, Math.max(0, Math.ceil(matches.length / pageSize) - 1)) * pageSize
+    : 0;
+  const shown = folders ? matches.slice(start, start + pageSize) : matches;
   const legacy = !active && (data.draft?.link || data.source?.link);
   const add = () => open('/file', { add: '1' });
   return (
@@ -60,8 +77,19 @@ export function Blocks() {
       title="Blokovi treninga"
       tag={mode === 'demo' ? 'Demo' : 'Moj plan'}
       keyboard
+      right={
+        <Link icon="link" to="/block-add">
+          Dodaj blokove
+        </Link>
+      }
       fallback="/training"
-      footer={<Cta title="Dodaj blok" onPress={add} icon="add" />}
+      footer={
+        data.blocks.length >= 2 ? (
+          <Cta title="Poredi blokove" icon="stats-chart-outline" to="/block-compare" />
+        ) : (
+          <Cta title="Dodaj blok" onPress={add} icon="add" />
+        )
+      }
     >
       {active ? (
         <Card hero style={dense}>
@@ -95,7 +123,7 @@ export function Blocks() {
           <Hint>
             {others.length
               ? 'Izaberi blok ispod za pregled treninga iz tabele.'
-              : 'Prvi blok će biti izabran čim potvrdiš uvoz. Kasnije možeš da dodaš i prethodne blokove.'}
+              : 'Prvi blok će biti izabran čim potvrdiš dodavanje. Kasnije možeš da dodaš i prethodne blokove.'}
           </Hint>
           {legacy ? (
             <Link icon="link" to="/file">
@@ -104,6 +132,23 @@ export function Blocks() {
           ) : null}
         </Card>
       )}
+      {data.pendingSheets?.length ? (
+        <Link icon="warning-outline" to="/block-add">
+          {'Tabele na čekanju · ' + data.pendingSheets.length}
+        </Link>
+      ) : null}
+      {data.blocks.length ? (
+        <Segments
+          options={['Folderi', 'Svi blokovi · ' + data.blocks.length]}
+          index={tab}
+          choose={(i) => {
+            search('');
+            switchTab(i);
+            turn(0);
+          }}
+        />
+      ) : null}
+      {data.blocks.length && folders ? <FolderList /> : null}
       {others.length ? (
         <>
           <View
@@ -132,13 +177,13 @@ export function Blocks() {
           </View>
           <View style={split}>
             <Label style={{ fontSize: 19, fontWeight: '600' }}>
-              {active ? 'Ostali blokovi' : 'Sačuvani blokovi'}
+              {folders ? 'Van foldera' : active ? 'Ostali blokovi' : 'Sačuvani blokovi'}
             </Label>
             <Hint>{matches.length}</Hint>
           </View>
           {matches.length ? (
             <Panel>
-              {matches.map((block, i) => (
+              {shown.map((block, i) => (
                 <Row
                   key={block.id}
                   first={!i}
@@ -150,11 +195,35 @@ export function Blocks() {
               ))}
             </Panel>
           ) : (
-            <Hint>Nema bloka sa tim nazivom.</Hint>
+            <Hint>{folders ? 'Svi ostali blokovi su u folderima.' : 'Nema bloka sa tim nazivom.'}</Hint>
           )}
+          {folders && matches.length > pageSize ? (
+            <View style={split}>
+              <Link
+                icon="chevron-back"
+                onPress={() => turn(start ? start / pageSize - 1 : Math.ceil(matches.length / pageSize) - 1)}
+              >
+                Prethodni
+              </Link>
+              <Hint>
+                {start + 1}–{start + shown.length} od {matches.length}
+              </Hint>
+              <Link
+                icon="chevron-forward"
+                onPress={() => turn(start + pageSize < matches.length ? start / pageSize + 1 : 0)}
+              >
+                Sledeći
+              </Link>
+            </View>
+          ) : null}
         </>
       ) : active ? (
         <Hint>Dodaj prethodne blokove bez promene izabranog plana.</Hint>
+      ) : null}
+      {data.blocks.length >= 2 ? (
+        <Link icon="add" onPress={add}>
+          Dodaj blok
+        </Link>
       ) : null}
       {data.blocks.length ? (
         <Link icon="pulse" to="/analysis">
@@ -431,13 +500,18 @@ export function FilePicker() {
                 <Hint>
                   {resolved
                     ? resolved.provider === 'Google Sheets'
-                      ? 'Google Sheets · Uvoz svih nedelja'
+                      ? 'Google Sheets · Sve vidljive nedelje'
                       : 'Prepoznat izvor · ' + resolved.provider
                     : 'Google Sheets, OneDrive ili direktan Excel link.'}
                 </Hint>
               </>
             ) : null}
           </Card>
+          {!preview && !existing ? (
+            <Link icon="link" to="/block-add">
+              Dodaj više Google tabela
+            </Link>
+          ) : null}
           {preview ? (
             <>
               <Link
@@ -477,8 +551,8 @@ export function FilePicker() {
                   potrebe da menjaš dozvole.
                 </Hint>
                 <Hint>
-                  Uvoz samo čita tabelu. Za upis rezultata u Google Sheets posebno upari telefon i izaberi
-                  blok.
+                  Dodavanje samo čita tabelu. Za upis rezultata u Google Sheets posebno upari telefon i
+                  izaberi blok.
                 </Hint>
               </Card>
             </>
@@ -532,6 +606,7 @@ export function Mapping() {
         <Access key={block.id} block={block} />
       ) : null}
       <Summary block={view} choose={choose} />
+      <BlockBests block={block} />
       <Button
         secondary
         disabled={!!block.live}
@@ -549,7 +624,7 @@ export function Mapping() {
       ) : confirm ? (
         <Card>
           <Hint>
-            Ukloniti blok „{block.source.name}“ i njegove uvezene rezultate sa uređaja? Originalna tabela i
+            Ukloniti blok „{block.source.name}“ i njegove sačuvane rezultate sa uređaja? Originalna tabela i
             treninzi iz dnevnika ostaju sačuvani.
           </Hint>
           <Button
