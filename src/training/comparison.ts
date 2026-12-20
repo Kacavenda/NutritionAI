@@ -2,9 +2,9 @@ import { fold } from '../catalog/foods';
 import { blockMoves, blockOrder } from './blocks';
 import type { Block } from './model';
 
-const key = (s: string) => fold(s.trim().replace(/\s+/g, ' '));
+export const exerciseKey = (s: string) => fold(s.trim().replace(/\s+/g, ' '));
 export const repOptions = ['1', '2', '3', '4', '5'];
-export const repLabel = (n: number) => n + (n === 1 ? ' ponavljanje' : ' ponavljanja');
+export const repLabel = (n: number) => n + (n % 10 === 1 && n % 100 !== 11 ? ' ponavljanje' : ' ponavljanja');
 export const shortBlock = (b: Block) => b.source.name.match(/^(?:blok\s*)?(\d+)$/i)?.[1] ?? b.source.name;
 
 export function exercises(blocks: Block[], reps: number) {
@@ -12,22 +12,23 @@ export function exercises(blocks: Block[], reps: number) {
   const recorded = new Set<string>();
   for (const block of blocks) {
     for (const m of blockMoves(block)) {
-      const k = key(m.name);
+      const k = exerciseKey(m.name);
       if (!names.has(k)) names.set(k, m.name);
       if (m.results.some((s) => s.reps === reps)) recorded.add(k);
     }
   }
   return [...names.values()].sort(
-    (a, b) => Number(recorded.has(key(b))) - Number(recorded.has(key(a))) || a.localeCompare(b),
+    (a, b) =>
+      Number(recorded.has(exerciseKey(b))) - Number(recorded.has(exerciseKey(a))) || a.localeCompare(b),
   );
 }
 
 export function compareBlocks(blocks: Block[], exercise: string, reps: number) {
-  const chosen = key(exercise);
+  const chosen = exerciseKey(exercise);
   return [...blocks]
     .sort((a, b) => blockOrder(b, a))
     .map((block) => {
-      const moves = blockMoves(block).filter((m) => key(m.name) === chosen);
+      const moves = blockMoves(block).filter((m) => exerciseKey(m.name) === chosen);
       const results = moves.flatMap((m) => m.results).filter((set) => set.reps === reps);
       const steps = moves.flatMap((m) => m.steps).filter((step) => Number(step.reps) === reps);
       const planned = steps.reduce((total, p) => total + p.count, 0);

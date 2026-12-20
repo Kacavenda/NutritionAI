@@ -272,6 +272,18 @@ export default function BlockCompare() {
               }}
             />
           </View>
+          <Link
+            icon="trophy-outline"
+            onPress={() =>
+              open('/exercise-analysis', {
+                exercise: chosen,
+                reps: String(reps),
+                ids: JSON.stringify(blocks.map((b) => b.id)),
+              })
+            }
+          >
+            Analiza vežbe
+          </Link>
           <Results rows={rows} reps={reps} />
         </>
       )}

@@ -94,7 +94,8 @@ export function Progress({ analysis = false }: { analysis?: boolean }) {
   const recommended = analysis
     ? data.blocks.flatMap(blockMoves).find((m) => m.results.length)?.name
     : undefined;
-  const [name, change] = useState(names.find((v) => v === params.exercise) ?? recommended ?? names[0] ?? '');
+  const [pickedName, change] = useState(names.find((v) => v === params.exercise));
+  const name = pickedName ?? recommended ?? names[0] ?? '';
   const [metric, choose] = useState(
     Math.max(
       0,
@@ -269,6 +270,20 @@ export function Progress({ analysis = false }: { analysis?: boolean }) {
         )
       }
     >
+      {!analysis && !picker && data.blocks.length ? (
+        <Row
+          first
+          name="Analiza vežbe"
+          detail="Rekordi, 1RM i volumen po blokovima"
+          icon="trophy-outline"
+          onPress={() =>
+            open('/exercise-analysis', {
+              ...(pickedName || match ? { exercise: name } : {}),
+              ...(metric === 0 && match ? { reps: String(match) } : {}),
+            })
+          }
+        />
+      ) : null}
       {analysis && !picker && data.blocks.length ? (
         <Card style={dense}>
           <Title icon="grid-outline">Rezultati iz blokova</Title>
